@@ -1,0 +1,203 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #06060b;
+  --color-ink2: #0a0a12;
+  --color-panel: #10101a;
+  --color-panel2: #161624;
+  --color-line: #222236;
+  --color-mute: #9898b6;
+  --color-gold: #f6c177;
+  --color-gold2: #ffe0ae;
+  --color-violet: #8b5cf6;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: radial-gradient(1200px 800px at 85% -10%, rgba(139, 92, 246, 0.12), transparent 60%),
+    radial-gradient(900px 700px at 0% 100%, rgba(246, 193, 119, 0.07), transparent 55%),
+    #06060b;
+  color: #f1f1f8;
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "ss01";
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: #26263c;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #35355a;
+  background-clip: content-box;
+  border: 2px solid transparent;
+}
+
+::selection {
+  background: rgba(246, 193, 119, 0.3);
+}
+
+.glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.022));
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  backdrop-filter: blur(20px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+input,
+textarea,
+select,
+button {
+  font-family: inherit;
+}
+
+input:focus,
+textarea:focus,
+select:focus,
+button:focus {
+  outline: none;
+}
+
+.rommat-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--fill, #f6c177) 0%,
+    var(--fill, #f6c177) var(--pct, 0%),
+    rgba(255, 255, 255, 0.18) var(--pct, 0%),
+    rgba(255, 255, 255, 0.18) 100%
+  );
+  cursor: pointer;
+}
+.rommat-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(246, 193, 119, 0.25), 0 2px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s;
+}
+.rommat-range:hover::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+.btn-gold {
+  background: linear-gradient(135deg, #ffe0ae 0%, #f6c177 45%, #e39a52 100%);
+  color: #1b1204;
+  font-weight: 650;
+  box-shadow: 0 8px 30px -10px rgba(246, 193, 119, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.btn-gold:hover {
+  filter: brightness(1.06);
+}
+.btn-gold:disabled {
+  opacity: 0.5;
+  filter: grayscale(0.3);
+}
+
+.text-gradient-gold {
+  background: linear-gradient(100deg, #fff 0%, #ffe0ae 40%, #f6c177 70%, #b7844a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.anim-fade-up {
+  animation: fadeUp 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+.anim-pop {
+  animation: popIn 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+.skeleton {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.09) 50%, rgba(255, 255, 255, 0.04) 100%);
+  background-size: 800px 100%;
+  animation: shimmer 1.5s linear infinite;
+}
+
+@keyframes spinSlow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin {
+  animation: spinSlow 0.9s linear infinite;
+}
+
+.poster-shine {
+  position: relative;
+}
+.poster-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.08) 45%, transparent 60%);
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+.group:hover .poster-shine::after {
+  opacity: 1;
+}
+
+.native-video-host video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
+}

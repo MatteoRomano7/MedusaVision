@@ -1,0 +1,112 @@
+# ROMMAT TV
+
+Player IPTV desktop per Linux e macOS con interfaccia scura e dettagli oro: playlist **M3U**, portali **Xtream Codes**, guida **EPG** (XMLTV e Xtream), **preferiti**, cronologia e player video **integrato nella stessa finestra** (libmpv via `tauri-plugin-video`).
+
+> Usa ROMMAT TV solo con abbonamenti e sorgenti che hai il diritto di riprodurre.
+
+## Avvio
+
+Dalla cartella del progetto:
+
+```bash
+npm install          # solo la prima volta
+npm run tauri dev    # sviluppo, con ricarica automatica
+```
+
+Per il binario ottimizzato (senza bundle):
+
+```bash
+npx tauri build --no-bundle
+./src-tauri/target/release/rommat-tv
+```
+
+Se la build release non è ancora presente, `./avvia.sh` avvia automaticamente la modalità sviluppo.
+
+### macOS
+
+Requisiti: Node 20+, toolchain Rust, Xcode Command Line Tools e `mpv` da Homebrew (`brew install mpv pkg-config`). La build usa libmpv tramite il rendering software del plugin video, quindi non servono OpenGL né permessi di registrazione schermo.
+
+```bash
+npm install
+npx tauri build --bundles app
+open "src-tauri/target/release/bundle/macos/ROMMAT TV.app"
+```
+
+L'app pronta si copia in `/Applications` (oppure `~/Applications` se l'utente non è amministratore). Su macOS i dati si trovano in `~/Library/Application Support/com.rommat.tv/` e le password Xtream nel portachiavi di sistema (`rommat-tv`).
+
+## Primo avvio
+
+1. Apri **Impostazioni** dalla barra laterale (o `Ctrl+K` → “Apri impostazioni”).
+2. Premi **Aggiungi profilo** e scegli il tipo di sorgente:
+   - **Xtream Codes**: host, porta, evento HTTPS, nome utente e password.
+   - **Playlist M3U**: link diretto alla playlist e, se disponibile, link XMLTV per la guida EPG.
+3. Salva: ROMMAT TV sincronizza subito canali live, film e serie.
+4. I dati compaiono in **Home**, **Canali live**, **Film** e **Serie TV**. La guida EPG è nelle viste **Guida** e nel pannello laterale del player; la stella aggiunge elementi a **Preferiti**.
+
+## Scorciatoie
+
+| Tasto | Azione |
+| --- | --- |
+| `Ctrl+K` | Tavolozza comandi: cambia sezione, profilo, azioni del player, senza usare le frecce |
+| `Ctrl+F` | Porta il cursore nella ricerca della sezione attiva |
+| `Esc` | Chiude player, guida, finestra di modifica o tavolozza |
+| `Spazio` | Pausa / riprendi il player (fuori dai campi di testo) |
+| `M` | Muto |
+| `F` | Schermo intero del player |
+
+Nel player sono disponibili anche velocità di riproduzione, tracce audio e sottotitoli, adatta/riempi/estendi, barra di avanzamento VOD e chiusura.
+
+## Cosa include
+
+- **Profili multipli**: ogni profilo ha playlist, preferiti, cronologia e cache EPG separati; il profilo attivo viene ricordato.
+- **Sicurezza**: le password Xtream sono salvate solo nel portachiavi di sistema; URL con credenziali restano nel backend Rust e non vengono scritti nei log o nel `localStorage`.
+- **Sincronizzazione**: M3U con estensione del flusso, Xtream con categorie live/VOD/serie e dettagli episodi (`get_series_info`).
+- **EPG**: Xtream `get_short_epg` (in onda) e `get_simple_data_table` (giorno); M3U da XMLTV scaricato e messo in cache 12 ore (max 120 MB). Programma in onda, prossimo e barra di avanzamento.
+- **Preferiti**: stella su canali, film e serie, con viste dedicate e filtro di ricerca.
+- **Player integrato**: stream live e VOD nella stessa finestra, con pannello laterale “In onda”, controlli in sovrimpressione e auto-hide.
+- **Command palette**: navigazione completa con tastiera e mouse, ricerca a due livelli (sezioni e risultati del catalogo).
+- **Stati di errore leggibili** in italiano: server non raggiungibile, playlist non valida, password mancante dal portachiavi, canale senza EPG, ecc.
+
+## Release
+
+Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/rommat-tv/releases/tag/v0.1.0) (`v0.1.0`):
+
+- **macOS Apple Silicon**: `ROMMAT-TV-v0.1.0-macOS-arm64.zip` contiene `ROMMAT TV.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
+- **Linux x86_64 (CachyOS/Arch)**: `ROMMAT-TV-v0.1.0-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./rommat-tv`.
+
+## Struttura
+
+```
+src/                 frontend React + TypeScript + Tailwind 4 (Zustand per lo stato)
+  components/        player, palette, drawer EPG, card, modale profilo
+  views/             home, live, film, serie, guida, preferiti, impostazioni
+  lib/               tipi, API Tauri, store, formattazione
+src-tauri/           backend Rust (Tauri 2)
+  src/lib.rs         comandi Tauri e orchestrazione
+  src/store.rs       profili JSON, preferiti, cronologia, portachiavi
+  src/xtream.rs      client Xtream Codes
+  src/m3u.rs         parser M3U
+  src/xmltv.rs       download/cache/parser XMLTV
+  vendor/            patch locale di tauri-runtime-wry (vedi sotto)
+```
+
+I dati dell'utente si trovano in `$XDG_DATA_HOME/com.rommat.tv/` su Linux (di norma `~/.local/share/com.rommat.tv/`) e in `~/Library/Application Support/com.rommat.tv/` su macOS: `profiles.json`, `favorites.json`, `playlists/`, `xmltv/`. Le password non sono in questi file.
+
+## Note tecniche sulle patch
+
+### macOS
+
+Il backend macOS di `tauri-plugin-video` è in `src-tauri/vendor/tauri-plugin-video/src/desktop/macos.rs`: usa libmpv con l'API di rendering software (`MPV_RENDER_API_TYPE_SW`), copia i frame in un `CGImage` e li presenta in un `CALayer` della vista nativa sovrapposta alla webview. Il pacchetto npm `@get-air/video-tauri` è vendored in `vendor/get-air-video-tauri` per allineare il compositing del foro video su macOS. Le dipendenze macOS (libmpv2, objc2, ecc.) sono attive solo per quel target.
+
+### Linux (GTK)
+
+`src-tauri/vendor/tauri-runtime-wry` è una copia di `tauri-runtime-wry 2.11.4` con una correzione in `src/undecorated_resizing.rs`: quando la webview è racchiusa in un `GtkOverlay` (come fa il plugin video), i gestori di pressione/touch risalgono agli antenati per trovare la `GtkWindow` invece di andare in panico. La patch è agganciata con `[patch.crates-io]` in `src-tauri/Cargo.toml`. Può essere rimossa quando upstream corregge il problema.
+
+## Diagnostica
+
+- Log di sviluppo: `npm run tauri dev` (Rust e frontend nella stessa console).
+- Verifica tipi: `npx tsc --noEmit`.
+- Controllo Rust: `cd src-tauri && cargo check`.
+- Build frontend: `npm run build`.
+
+Requisiti: Node 20+, Rust 1.92+, toolchain Tauri per Linux (WebKitGTK 4.1, GTK 3, libsoup 3, libmpv, librsvg) e un portachiavi attivo (Secret Service / KWallet) per le password Xtream.

@@ -1,0 +1,123 @@
+export interface Profile {
+  id: string;
+  name: string;
+  kind: "xtream" | "m3u";
+  host?: string | null;
+  port?: string | null;
+  https?: boolean | null;
+  username?: string | null;
+  m3uUrl?: string | null;
+  epgUrl?: string | null;
+  createdAt: number;
+  lastSync?: number | null;
+}
+
+export interface ProfileInput {
+  id?: string;
+  name: string;
+  kind: "xtream" | "m3u";
+  host?: string;
+  port?: string;
+  https?: boolean;
+  username?: string;
+  password?: string;
+  m3uUrl?: string;
+  epgUrl?: string;
+}
+
+export interface Channel {
+  id: string;
+  name: string;
+  group: string;
+  logo?: string | null;
+  url: string;
+  streamId?: string | null;
+  tvgId?: string | null;
+}
+
+export interface VodItem {
+  id: string;
+  name: string;
+  group: string;
+  logo?: string | null;
+  url?: string | null;
+  streamId?: string | null;
+  year?: string | null;
+  rating?: string | null;
+  plot?: string | null;
+  container?: string | null;
+}
+
+export interface Playlist {
+  profileId: string;
+  kind: "xtream" | "m3u";
+  live: Channel[];
+  movies: VodItem[];
+  series: VodItem[];
+  epgUrl?: string | null;
+  updatedAt: number;
+}
+
+export interface EpgProgram {
+  title: string;
+  description: string;
+  start: number;
+  end: number;
+}
+
+export interface Episode {
+  id: string;
+  streamId: string;
+  title: string;
+  season: number;
+  episode: number;
+  url: string;
+  plot?: string | null;
+  duration?: string | null;
+}
+
+export interface Season {
+  season: number;
+  episodes: Episode[];
+}
+
+export interface SeriesDetail {
+  seriesId: string;
+  name: string;
+  plot?: string | null;
+  logo?: string | null;
+  seasons: Season[];
+}
+
+export interface Favorites {
+  channels: string[];
+  movies: string[];
+  series: string[];
+}
+
+export type PlayableKind = "live" | "movie" | "episode";
+
+export interface PlayableItem {
+  id: string;
+  name: string;
+  group: string;
+  logo?: string | null;
+  url: string;
+  kind: PlayableKind;
+  streamId?: string | null;
+  tvgId?: string | null;
+  subtitle?: string;
+  plot?: string | null;
+  rating?: string | null;
+  year?: string | null;
+}
+
+export type View = "home" | "live" | "movies" | "series" | "favorites" | "guide" | "settings";
+
+export type FavKind = "channels" | "movies" | "series";
+
+export interface Toast {
+  id: number;
+  kind: "info" | "success" | "error";
+  message: string;
+}
