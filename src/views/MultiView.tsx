@@ -365,7 +365,7 @@ export function MultiView() {
             </span>
           ) : (
             <span className="text-mute/65">
-              Ogni pannello ha i suoi comandi: riproduci, silenzia, ricarica o chiudi. I link diretti partono subito; per le pagine web serve yt-dlp.
+              Ogni pannello ha i suoi comandi: riproduci, silenzia, ricarica o chiudi. Incolla un link diretto o l'indirizzo di una pagina web con un video: l'app cerca da sola il flusso da riprodurre.
             </span>
           )}
         </div>

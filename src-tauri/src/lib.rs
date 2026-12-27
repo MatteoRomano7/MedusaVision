@@ -745,8 +745,168 @@ fn string_headers(value: Option<&serde_json::Value>) -> std::collections::BTreeM
     out
 }
 
-fn resolve_with_ytdlp(url: &str) -> Result<ResolvedStream, String> {
-    let output = std::process::Command::new("yt-dlp")
+const BROWSER_UA: &str =
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+
+/// Cerca nel testo di una pagina i link a flussi video (m3u8, mpd, mp4...).
+fn scan_media_links(html: &str, base: &reqwest::Url) -> Vec<reqwest::Url> {
+    let text = html.replace("\\/", "/").replace("&amp;", "&").replace("\\u0026", "&");
+    let mut found: Vec<reqwest::Url> = Vec::new();
+    for token in text.split(|c: char| matches!(c, '"' | '\'' | '<' | '>' | '(' | ')' | '\\') || c.is_whitespace()) {
+        let lower = token.to_ascii_lowercase();
+        let path = lower.split(['?', '#']).next().unwrap_or("");
+        let is_media = [".m3u8", ".mpd", ".mp4", ".webm", ".m4v"].iter().any(|e| path.ends_with(e));
+        if !is_media || token.starts_with("data:") {
+            continue;
+        }
+        if let Ok(u) = base.join(token) {
+            if matches!(u.scheme(), "http" | "https") && !found.contains(&u) {
+                found.push(u);
+            }
+        }
+    }
+    // Prima gli stream adattivi (m3u8/mpd), poi i file diretti.
+    found.sort_by_key(|u| {
+        let p = u.path().to_ascii_lowercase();
+        if p.ends_with(".m3u8") { 0 } else if p.ends_with(".mpd") { 1 } else { 2 }
+    });
+    found
+}
+
+fn iframe_sources(html: &str, base: &reqwest::Url) -> Vec<reqwest::Url> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(i) = lower[from..].find("<iframe") {
+        let start = from + i;
+        let end = lower[start..].find('>').map(|e| start + e).unwrap_or(lower.len());
+        let tag = &html[start..end];
+        if let Some(k) = tag.to_ascii_lowercase().find("src=") {
+            let rest = &tag[k + 4..];
+            let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''));
+            let val = match quote {
+                Some(q) => rest[1..].split(q).next().unwrap_or(""),
+                None => rest.split_whitespace().next().unwrap_or(""),
+            };
+            if let Ok(u) = base.join(&val.replace("&amp;", "&")) {
+                if matches!(u.scheme(), "http" | "https") && out.len() < 3 {
+                    out.push(u);
+                }
+            }
+        }
+        from = end;
+    }
+    out
+}
+
+/// Senza yt-dlp: legge la pagina (e i suoi iframe) e cerca il flusso video incorporato.
+async fn resolve_from_page(http: &reqwest::Client, page: &reqwest::Url) -> Result<ResolvedStream, String> {
+    async fn fetch(http: &reqwest::Client, url: &reqwest::Url, referer: &str) -> Result<String, String> {
+        let resp = http
+            .get(url.clone())
+            .header("User-Agent", BROWSER_UA)
+            .header("Referer", referer)
+            .timeout(Duration::from_secs(20))
+            .send()
+            .await
+            .map_err(|e| format!("Pagina non raggiungibile: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("La pagina ha risposto con errore {}.", resp.status().as_u16()));
+        }
+        let bytes = resp.bytes().await.map_err(|e| format!("Pagina interrotta: {e}"))?;
+        Ok(String::from_utf8_lossy(&bytes[..bytes.len().min(4 * 1024 * 1024)]).to_string())
+    }
+    let origin = page.origin().ascii_serialization();
+    let referer = format!("{origin}/");
+    let html = fetch(http, page, &referer).await?;
+    let mut candidates = vec![(page.clone(), scan_media_links(&html, page))];
+    if candidates[0].1.is_empty() {
+        for frame in iframe_sources(&html, page) {
+            if let Ok(body) = fetch(http, &frame, page.as_str()).await {
+                let links = scan_media_links(&body, &frame);
+                if !links.is_empty() {
+                    candidates.push((frame, links));
+                    break;
+                }
+            }
+        }
+    }
+    for (origin_page, links) in candidates {
+        if let Some(link) = links.into_iter().next() {
+            let ref_url = if &origin_page == page { referer.clone() } else { page.to_string() };
+            let mut headers = std::collections::BTreeMap::new();
+            headers.insert("Referer".to_string(), ref_url);
+            let title = html
+                .to_ascii_lowercase()
+                .find("<title>")
+                .and_then(|i| html[i + 7..].split("</title>").next().map(|t| t.trim().to_string()))
+                .filter(|t| !t.is_empty() && t.len() < 120);
+            return Ok(ResolvedStream {
+                url: link.to_string(),
+                title,
+                user_agent: Some(BROWSER_UA.to_string()),
+                headers,
+            });
+        }
+    }
+    Err("Non trovo un video riproducibile in questa pagina. Prova con il link diretto dello stream (m3u8, mpd, mp4).".to_string())
+}
+
+fn ytdlp_local_path(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let name = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
+    store::data_dir(app).ok().map(|d| d.join("bin").join(name))
+}
+
+/// Scarica yt-dlp nella cartella dati dell'app, se manca (solo desktop).
+async fn ensure_ytdlp(app: &tauri::AppHandle, http: &reqwest::Client) -> Option<PathBuf> {
+    if std::process::Command::new("yt-dlp")
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+    {
+        return Some(PathBuf::from("yt-dlp"));
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, http);
+        return None;
+    }
+    #[cfg(desktop)]
+    {
+        let local = ytdlp_local_path(app)?;
+        if local.exists() {
+            return Some(local);
+        }
+        let asset = if cfg!(target_os = "macos") {
+            "yt-dlp_macos"
+        } else if cfg!(target_os = "linux") && cfg!(target_arch = "aarch64") {
+            "yt-dlp_linux_aarch64"
+        } else if cfg!(target_os = "linux") {
+            "yt-dlp_linux"
+        } else {
+            "yt-dlp.exe"
+        };
+        let url = format!("https://github.com/yt-dlp/yt-dlp/releases/latest/download/{asset}");
+        let bytes = http.get(url).timeout(Duration::from_secs(180)).send().await.ok()?.bytes().await.ok()?;
+        if bytes.len() < 1_000_000 {
+            return None;
+        }
+        std::fs::create_dir_all(local.parent()?).ok()?;
+        std::fs::write(&local, &bytes).ok()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&local, std::fs::Permissions::from_mode(0o755)).ok()?;
+        }
+        Some(local)
+    }
+}
+
+fn resolve_with_ytdlp(bin: &std::path::Path, url: &str) -> Result<ResolvedStream, String> {
+    let output = std::process::Command::new(bin)
         .args([
             "--dump-single-json",
             "--no-playlist",
@@ -827,7 +987,11 @@ fn resolve_with_ytdlp(url: &str) -> Result<ResolvedStream, String> {
 }
 
 #[tauri::command]
-async fn resolve_stream(url: String) -> Result<ResolvedStream, String> {
+async fn resolve_stream(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    url: String,
+) -> Result<ResolvedStream, String> {
     let url = url.trim().to_string();
     if url.is_empty() {
         return Err("Inserisci il link di uno stream.".to_string());
@@ -844,9 +1008,17 @@ async fn resolve_stream(url: String) -> Result<ResolvedStream, String> {
             headers: Default::default(),
         });
     }
-    tauri::async_runtime::spawn_blocking(move || resolve_with_ytdlp(&url))
-        .await
-        .map_err(|e| format!("Estrazione interrotta: {e}"))?
+    let http = state.http.clone();
+    if let Some(bin) = ensure_ytdlp(&app, &http).await {
+        let target = url.clone();
+        let res = tauri::async_runtime::spawn_blocking(move || resolve_with_ytdlp(&bin, &target))
+            .await
+            .map_err(|e| format!("Estrazione interrotta: {e}"))?;
+        if let Ok(found) = res {
+            return Ok(found);
+        }
+    }
+    resolve_from_page(&http, &parsed).await
 }
 
 /// Ripristina posizione, dimensioni e stile della finestra precedenti al PiP.
@@ -1686,4 +1858,19 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("errore durante l'avvio di ROMMAT TV");
+}
+
+#[cfg(test)]
+mod page_scan_tests {
+    use super::*;
+
+    #[test]
+    fn finds_embedded_streams() {
+        let base = reqwest::Url::parse("https://example.com/watch/1").unwrap();
+        let html = r#"<video src="/v/a.mp4"></video><script>var f="https:\/\/cdn.x.com\/live\/index.m3u8?t=1&amp;k=2";</script><iframe src="/embed/9"></iframe>"#;
+        let links = scan_media_links(html, &base);
+        assert_eq!(links[0].as_str(), "https://cdn.x.com/live/index.m3u8?t=1&k=2");
+        assert_eq!(links[1].as_str(), "https://example.com/v/a.mp4");
+        assert_eq!(iframe_sources(html, &base)[0].as_str(), "https://example.com/embed/9");
+    }
 }
