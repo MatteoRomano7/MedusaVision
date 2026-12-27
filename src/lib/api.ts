@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  DownloadItem,
   EpgProgram,
   Favorites,
   FavKind,
@@ -10,6 +11,19 @@ import type {
   SeriesDetail,
   UpdateInfo,
 } from "./types";
+
+export interface DownloadInput {
+  profileId?: string;
+  id: string;
+  kind: "movie" | "episode";
+  name: string;
+  logo?: string | null;
+  subtitle?: string | null;
+  seriesId?: string | null;
+  season?: number | null;
+  episode?: number | null;
+  episodeId?: string | null;
+}
 
 export const api = {
   listProfiles: () => invoke<Profile[]>("list_profiles"),
@@ -39,6 +53,9 @@ export const api = {
   surfaceOrder: (onTop: boolean) => invoke<void>("plugin:video|native_surface_order", { onTop }),
   checkUpdate: () => invoke<UpdateInfo>("check_update"),
   downloadUpdate: () => invoke<string>("download_update"),
+  downloadsList: () => invoke<DownloadItem[]>("downloads_list"),
+  downloadStart: (input: DownloadInput) => invoke<DownloadItem>("download_start", { ...input } as unknown as Record<string, unknown>),
+  downloadRemove: (id: string) => invoke<DownloadItem[]>("download_remove", { id }),
   openRelease: (url: string) => invoke<void>("open_release", { url }),
   quitApp: () => invoke<void>("quit_app"),
 };

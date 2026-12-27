@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarClock, Play, Star, MonitorPlay } from "lucide-react";
+import { CalendarClock, Download, Play, Star, MonitorPlay } from "lucide-react";
 import { Art } from "./Art";
 import { FavButton } from "./FavButton";
 import { useApp } from "../lib/store";
@@ -109,7 +109,17 @@ export function ChannelCard({ ch, colWidth }: { ch: Channel; colWidth?: number }
 
 /* --------------------------- Locandina Film / Serie -------------------------- */
 
-export function PosterCard({ item, kind, colWidth }: { item: VodItem; kind: "movie" | "series"; colWidth?: number }) {
+export function PosterCard({
+  item,
+  kind,
+  colWidth,
+  onDownload,
+}: {
+  item: VodItem;
+  kind: "movie" | "series";
+  colWidth?: number;
+  onDownload?: () => void;
+}) {
   const playMovie = useApp((s) => s.playMovie);
   const openSeries = useApp((s) => s.openSeries);
   const isFav = useApp((s) => (kind === "movie" ? s.favorites.movies : s.favorites.series).includes(item.id));
@@ -163,6 +173,19 @@ export function PosterCard({ item, kind, colWidth }: { item: VodItem; kind: "mov
         onToggle={() => void toggleFavorite(kind === "movie" ? "movies" : "series", item.id)}
         className="absolute right-2 top-2 z-10"
       />
+      {onDownload && (
+        <button
+          type="button"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            onDownload();
+          }}
+          title={kind === "movie" ? `Scarica ${item.name}` : "Scarica"}
+          className="absolute left-2 top-2 z-10 grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-black/55 text-white/85 opacity-0 backdrop-blur transition hover:bg-black/80 hover:text-gold focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <Download className="h-4 w-4" />
+        </button>
+      )}
     </div>
   );
 }

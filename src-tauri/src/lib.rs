@@ -8,12 +8,14 @@ use models::*;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize};
 
 pub struct AppState {
     pub http: reqwest::Client,
     pub xmltv_raw: Mutex<HashMap<String, Arc<String>>>,
+    pub downloads: Mutex<Option<Vec<DownloadItem>>>,
+    pub download_cancel: Mutex<HashSet<String>>,
 }
 
 fn profiles_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -1095,6 +1097,363 @@ fn safe_download_name(raw: &str) -> String {
     }
 }
 
+/* --------------------------- Download offline --------------------------- */
+
+const MAX_DOWNLOAD_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+
+fn downloads_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = store::data_dir(app)?.join("downloads");
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("Impossibile preparare la cartella dei download: {e}"))?;
+    Ok(dir)
+}
+
+fn downloads_index(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(downloads_dir(app)?.join("index.json"))
+}
+
+fn load_downloads(app: &tauri::AppHandle, state: &AppState) -> Vec<DownloadItem> {
+    let mut guard = match state.downloads.lock() {
+        Ok(g) => g,
+        Err(p) => p.into_inner(),
+    };
+    if let Some(list) = guard.as_ref() {
+        return list.clone();
+    }
+    let mut list: Vec<DownloadItem> = match downloads_index(app) {
+        Ok(p) => store::read_json(p),
+        Err(_) => Vec::new(),
+    };
+    // Un download rimasto "in corso" dopo la chiusura dell'app non può riprendere.
+    for d in list.iter_mut() {
+        if d.status == "downloading" {
+            d.status = "error".into();
+            d.error = Some("Download interrotto.".into());
+        }
+    }
+    *guard = Some(list.clone());
+    list
+}
+
+fn persist_downloads(app: &tauri::AppHandle, list: &[DownloadItem]) {
+    if let Ok(path) = downloads_index(app) {
+        let _ = store::write_json(path, &list.to_vec());
+    }
+}
+
+fn download_ext(url: &str) -> &'static str {
+    let path = url.split('?').next().unwrap_or(url);
+    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "mp4" => "mp4",
+        "mkv" => "mkv",
+        "webm" => "webm",
+        "mov" => "mov",
+        "m4v" => "m4v",
+        "ts" => "ts",
+        "avi" => "avi",
+        _ => "mp4",
+    }
+}
+
+fn download_is_cancelled(app: &tauri::AppHandle, id: &str) -> bool {
+    let state = app.state::<AppState>();
+    let cancelled = match state.download_cancel.lock() {
+        Ok(g) => g.contains(id),
+        Err(p) => p.into_inner().contains(id),
+    };
+    cancelled
+}
+
+fn finish_download(app: &tauri::AppHandle, id: &str, result: Result<u64, String>) {
+    let state = app.state::<AppState>();
+    let cancelled = match state.download_cancel.lock() {
+        Ok(mut g) => g.remove(id),
+        Err(p) => p.into_inner().remove(id),
+    };
+    let mut guard = match state.downloads.lock() {
+        Ok(g) => g,
+        Err(p) => p.into_inner(),
+    };
+    let Some(list) = guard.as_mut() else { return };
+    if cancelled {
+        if let Some(pos) = list.iter().position(|d| d.id == id) {
+            let rec = list.remove(pos);
+            if !rec.path.is_empty() {
+                let _ = std::fs::remove_file(&rec.path);
+            }
+        }
+        persist_downloads(app, list);
+        return;
+    }
+    if let Some(rec) = list.iter_mut().find(|d| d.id == id) {
+        match result {
+            Ok(size) => {
+                rec.size = size;
+                rec.received = size;
+                rec.status = "done".into();
+                rec.error = None;
+            }
+            Err(e) => {
+                rec.status = "error".into();
+                rec.error = Some(e);
+            }
+        }
+    }
+    persist_downloads(app, list);
+}
+
+async fn stream_to_file(
+    app: tauri::AppHandle,
+    http: reqwest::Client,
+    url: String,
+    target: PathBuf,
+    id: String,
+) -> Result<u64, String> {
+    use std::io::Write;
+    let mut response = http
+        .get(&url)
+        .timeout(Duration::from_secs(6 * 3600))
+        .send()
+        .await
+        .map_err(|e| format!("Download non riuscito: {e}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("Il server ha rifiutato il download ({status})."));
+    }
+    if let Some(len) = response.content_length() {
+        if len > MAX_DOWNLOAD_BYTES {
+            return Err("Il file è troppo grande per il download offline (oltre 8 GB).".into());
+        }
+        let state = app.state::<AppState>();
+        let mut guard = match state.downloads.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        if let Some(list) = guard.as_mut() {
+            if let Some(rec) = list.iter_mut().find(|d| d.id == id) {
+                rec.total = Some(len);
+            }
+        }
+    }
+    let mut file = std::fs::File::create(&target)
+        .map_err(|e| format!("Impossibile creare il file: {e}"))?;
+    let mut received: u64 = 0;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("Download interrotto: {e}"))?
+    {
+        received += chunk.len() as u64;
+        if download_is_cancelled(&app, &id) {
+            return Err("Download annullato.".into());
+        }
+        if received > MAX_DOWNLOAD_BYTES {
+            return Err("Il file è troppo grande per il download offline (oltre 8 GB).".into());
+        }
+        file.write_all(&chunk)
+            .map_err(|e| format!("Impossibile salvare il file: {e}"))?;
+        let state = app.state::<AppState>();
+        let mut guard = match state.downloads.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        if let Some(list) = guard.as_mut() {
+            if let Some(rec) = list.iter_mut().find(|d| d.id == id) {
+                rec.received = received;
+            }
+        }
+    }
+    file.flush()
+        .map_err(|e| format!("Impossibile salvare il file: {e}"))?;
+    if received == 0 {
+        return Err("Il server ha restituito un file vuoto.".into());
+    }
+    Ok(received)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn download_start(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    profile_id: String,
+    id: String,
+    kind: String,
+    name: String,
+    logo: Option<String>,
+    subtitle: Option<String>,
+    series_id: Option<String>,
+    season: Option<i64>,
+    episode: Option<i64>,
+    episode_id: Option<String>,
+) -> Result<DownloadItem, String> {
+    let profile = read_profiles(&app)
+        .into_iter()
+        .find(|p| p.id == profile_id)
+        .ok_or_else(|| "Profilo non trovato.".to_string())?;
+
+    let existing = load_downloads(&app, &state);
+    if let Some(rec) = existing.iter().find(|d| d.id == id) {
+        match rec.status.as_str() {
+            "downloading" => return Err("Download già in corso.".into()),
+            "done" if std::path::Path::new(&rec.path).exists() => {
+                return Err("Questo contenuto è già disponibile offline.".into())
+            }
+            _ => {}
+        }
+    }
+
+    let http = state.http.clone();
+    let url = if kind == "movie" {
+        let pl = match playlist_path(&app, &profile_id) {
+            Ok(path) => store::read_json::<Playlist>(path),
+            Err(e) => return Err(e),
+        };
+        pl.movies
+            .iter()
+            .find(|m| m.id == id)
+            .and_then(|m| m.url.clone())
+            .filter(|u| !u.is_empty())
+            .ok_or_else(|| "Stream non disponibile per questo film.".to_string())?
+    } else if kind == "episode" {
+        if profile.kind != "xtream" {
+            return Err("Gli episodi sono scaricabili solo con i profili Xtream Codes.".into());
+        }
+        let sid = series_id
+            .clone()
+            .ok_or_else(|| "Serie non valida.".to_string())?;
+        let secret = store::get_secret(&app, &profile_id)?;
+        let detail = xtream::fetch_series_info(&http, &profile, &secret, &sid, &name).await?;
+        let mut found: Option<String> = None;
+        'seasons: for s in &detail.seasons {
+            for e in &s.episodes {
+                let same_id = episode_id.as_deref().map(|x| x == e.id).unwrap_or(false);
+                let same_ep = season == Some(e.season) && episode == Some(e.episode);
+                if same_id || same_ep {
+                    found = Some(e.url.clone());
+                    break 'seasons;
+                }
+            }
+        }
+        found
+            .filter(|u| !u.is_empty())
+            .ok_or_else(|| "Episodio non disponibile per il download.".to_string())?
+    } else {
+        return Err("Tipo di contenuto non scaricabile.".into());
+    };
+
+    {
+        let mut cancel = match state.download_cancel.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        cancel.remove(&id);
+    }
+    let dir = downloads_dir(&app)?;
+    let target = dir.join(format!("{}.{}", safe_download_name(&id), download_ext(&url)));
+    let _ = std::fs::remove_file(&target);
+    let created_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let record = DownloadItem {
+        id: id.clone(),
+        kind,
+        name,
+        subtitle,
+        logo,
+        series_id,
+        season,
+        episode,
+        episode_id,
+        path: target.to_string_lossy().to_string(),
+        size: 0,
+        received: 0,
+        total: None,
+        status: "downloading".into(),
+        error: None,
+        created_at,
+    };
+
+    {
+        let mut guard = match state.downloads.lock() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        if let Some(list) = guard.as_mut() {
+            list.retain(|d| d.id != id);
+            list.insert(0, record.clone());
+            persist_downloads(&app, list);
+        }
+    }
+
+    let app2 = app.clone();
+    let id2 = id.clone();
+    let target2 = target.clone();
+    tauri::async_runtime::spawn(async move {
+        let res = stream_to_file(app2.clone(), http, url, target2.clone(), id2.clone()).await;
+        if res.is_err() {
+            let _ = std::fs::remove_file(&target2);
+        }
+        finish_download(&app2, &id2, res);
+    });
+    Ok(record)
+}
+
+#[tauri::command]
+fn downloads_list(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Vec<DownloadItem> {
+    load_downloads(&app, &state)
+}
+
+#[tauri::command]
+fn download_remove(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<Vec<DownloadItem>, String> {
+    let _ = load_downloads(&app, &state);
+    let mut guard = match state.downloads.lock() {
+        Ok(g) => g,
+        Err(p) => p.into_inner(),
+    };
+    let Some(list) = guard.as_mut() else {
+        return Ok(Vec::new());
+    };
+    if let Some(pos) = list.iter().position(|d| d.id == id) {
+        let rec = list.remove(pos);
+        if rec.status == "downloading" {
+            drop(guard);
+            if let Ok(mut cancel) = state.download_cancel.lock() {
+                cancel.insert(id.clone());
+            }
+            if !rec.path.is_empty() {
+                let _ = std::fs::remove_file(&rec.path);
+            }
+            let mut guard2 = match state.downloads.lock() {
+                Ok(g) => g,
+                Err(p) => p.into_inner(),
+            };
+            if let Some(list2) = guard2.as_mut() {
+                if let Some(p2) = list2.iter().position(|d| d.id == id) {
+                    let r2 = list2.remove(p2);
+                    if !r2.path.is_empty() {
+                        let _ = std::fs::remove_file(&r2.path);
+                    }
+                }
+                persist_downloads(&app, list2);
+                return Ok(list2.clone());
+            }
+            return Ok(Vec::new());
+        }
+        if !rec.path.is_empty() {
+            let _ = std::fs::remove_file(&rec.path);
+        }
+    }
+    persist_downloads(&app, list);
+    Ok(list.clone())
+}
+
 #[tauri::command]
 async fn download_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<String, String> {
     let http = state.http.clone();
@@ -1225,6 +1584,8 @@ pub fn run() {
         .manage(AppState {
             http,
             xmltv_raw: Mutex::new(HashMap::new()),
+            downloads: Mutex::new(None),
+            download_cancel: Mutex::new(HashSet::new()),
         })
         .manage(PipState::default())
         .plugin(tauri_plugin_video::Builder::new().build())
@@ -1243,6 +1604,9 @@ pub fn run() {
             resolve_stream,
             check_update,
             download_update,
+            download_start,
+            downloads_list,
+            download_remove,
             open_release,
             quit_app
         ])

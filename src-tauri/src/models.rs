@@ -60,7 +60,7 @@ pub struct VodItem {
     pub container: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Playlist {
     pub profile_id: String,
@@ -120,4 +120,26 @@ pub struct Favorites {
     pub movies: Vec<String>,
     #[serde(default)]
     pub series: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadItem {
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    pub subtitle: Option<String>,
+    pub logo: Option<String>,
+    pub series_id: Option<String>,
+    pub season: Option<i64>,
+    pub episode: Option<i64>,
+    pub episode_id: Option<String>,
+    pub path: String,
+    pub size: u64,
+    pub received: u64,
+    pub total: Option<u64>,
+    /// "downloading" | "done" | "error"
+    pub status: String,
+    pub error: Option<String>,
+    pub created_at: i64,
 }

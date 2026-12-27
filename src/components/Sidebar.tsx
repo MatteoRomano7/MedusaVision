@@ -3,7 +3,9 @@ import {
   CalendarClock,
   Check,
   ChevronDown,
+  Download,
   Film,
+  History,
   Home,
   LayoutGrid,
   MonitorPlay,
@@ -20,7 +22,7 @@ import { cx } from "../lib/format";
 import type { View } from "../lib/types";
 import { version as appVersion } from "../../package.json";
 
-const NAV: Array<{ view: View; label: string; icon: typeof Home; countKey?: "live" | "movies" | "series" | "fav" }> = [
+const NAV: Array<{ view: View; label: string; icon: typeof Home; countKey?: "live" | "movies" | "series" | "fav" | "downloads" | "recent" }> = [
   { view: "home", label: "Panoramica", icon: Home },
   { view: "live", label: "Canali Live", icon: Tv, countKey: "live" },
   { view: "movies", label: "Film", icon: Film, countKey: "movies" },
@@ -28,6 +30,8 @@ const NAV: Array<{ view: View; label: string; icon: typeof Home; countKey?: "liv
   { view: "guide", label: "Guida EPG", icon: CalendarClock },
   { view: "multistream", label: "Multistream", icon: LayoutGrid },
   { view: "favorites", label: "Preferiti", icon: Star, countKey: "fav" },
+  { view: "downloads", label: "Download offline", icon: Download, countKey: "downloads" },
+  { view: "recent", label: "Recenti", icon: History, countKey: "recent" },
 ];
 
 export function Sidebar() {
@@ -37,6 +41,9 @@ export function Sidebar() {
   const activeId = useApp((s) => s.activeProfileId);
   const playlist = useApp((s) => s.playlist);
   const favorites = useApp((s) => s.favorites);
+  const downloads = useApp((s) => s.downloads);
+  const resumeCount = useApp((s) => s.resume.length);
+  const recentsCount = useApp((s) => s.recents.length);
   const activate = useApp((s) => s.activate);
   const setModal = useApp((s) => s.setModal);
   const setPalette = useApp((s) => s.setPalette);
@@ -62,6 +69,8 @@ export function Sidebar() {
     if (key === "movies") return playlist?.movies.length ?? 0;
     if (key === "series") return playlist?.series.length ?? 0;
     if (key === "fav") return favorites.channels.length + favorites.movies.length + favorites.series.length;
+    if (key === "downloads") return downloads.filter((d) => d.status === "done").length;
+    if (key === "recent") return resumeCount + recentsCount;
     return null;
   };
 

@@ -15,6 +15,8 @@ import { SeriesView } from "./views/SeriesView";
 import { FavoritesView } from "./views/FavoritesView";
 import { GuideView } from "./views/GuideView";
 import { MultiView } from "./views/MultiView";
+import { DownloadsView } from "./views/DownloadsView";
+import { RecentView } from "./views/RecentView";
 import { SettingsView } from "./views/SettingsView";
 import { useApp } from "./lib/store";
 import { useTvNavigation } from "./lib/tvnav";
@@ -34,6 +36,10 @@ function CurrentView() {
       return <MultiView />;
     case "favorites":
       return <FavoritesView />;
+    case "downloads":
+      return <DownloadsView />;
+    case "recent":
+      return <RecentView />;
     case "settings":
       return <SettingsView />;
     case "home":

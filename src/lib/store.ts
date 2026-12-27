@@ -1,8 +1,9 @@
 import { create } from "zustand";
-import { api, errText, isTauri } from "./api";
+import { api, errText, isTauri, type DownloadInput } from "./api";
 import { lsGet, lsSet } from "./format";
 import type {
   Channel,
+  DownloadItem,
   EpgProgram,
   Favorites,
   FavKind,
@@ -43,6 +44,7 @@ interface AppStore {
   toasts: Toast[];
   recents: string[];
   resume: ResumeEntry[];
+  downloads: DownloadItem[];
   resumeOpening: string | null;
   guideChannel: Channel | null;
   epgNow: Record<string, EpgProgram[]>;
@@ -73,6 +75,11 @@ interface AppStore {
   closeSeries: () => void;
   openGuide: (ch: Channel) => void;
   closeGuide: () => void;
+  loadDownloads: () => Promise<void>;
+  startDownload: (input: DownloadInput) => Promise<void>;
+  removeDownload: (id: string) => Promise<void>;
+  removeRecentResume: (id: string) => void;
+  removeRecentLive: (id: string) => void;
   loadEpgNow: (ch: ChannelRef, force?: boolean) => Promise<void>;
   loadEpgDay: (ch: ChannelRef) => Promise<void>;
   retryEpgDay: (ch: ChannelRef) => void;
@@ -100,6 +107,24 @@ export const useApp = create<AppStore>((set, get) => {
         pumpNow();
       });
     }
+  };
+
+  let dlTimer: number | null = null;
+  const stopDlPolling = () => {
+    if (dlTimer != null) {
+      window.clearInterval(dlTimer);
+      dlTimer = null;
+    }
+  };
+  const ensureDlPolling = () => {
+    if (dlTimer != null) return;
+    dlTimer = window.setInterval(() => {
+      void get()
+        .loadDownloads()
+        .then(() => {
+          if (!get().downloads.some((d) => d.status === "downloading")) stopDlPolling();
+        });
+    }, 1000);
   };
 
   const runNow = async (pid: string, ch: ChannelRef) => {
@@ -138,6 +163,7 @@ export const useApp = create<AppStore>((set, get) => {
   toasts: [],
   recents: [],
   resume: [],
+  downloads: [],
   resumeOpening: null,
   guideChannel: null,
   epgNow: {},
@@ -189,14 +215,17 @@ export const useApp = create<AppStore>((set, get) => {
       epgDayError: {},
       recents: lsGet<string[]>(`rommat:recents:${id}`, []),
       resume: loadResume(id),
+      downloads: [],
       resumeOpening: null,
       playlist: null,
       favorites: emptyFav(),
     });
+    stopDlPolling();
     try {
       const [playlist, favorites] = await Promise.all([api.getPlaylist(id), api.getFavorites(id)]);
       if (get().activeProfileId !== id) return;
       set({ playlist, favorites: normalizeFav(favorites), ready: true });
+      void get().loadDownloads();
       if (!playlist) {
         await get().syncProfile(id, true);
         const st = get();
@@ -252,8 +281,10 @@ export const useApp = create<AppStore>((set, get) => {
             epgNowError: {},
             recents: [],
             resume: [],
+            downloads: [],
             resumeOpening: null,
           });
+          stopDlPolling();
         }
       }
     } catch (e) {
@@ -465,6 +496,63 @@ export const useApp = create<AppStore>((set, get) => {
 
   openGuide: (ch) => set({ guideChannel: ch }),
   closeGuide: () => set({ guideChannel: null }),
+
+  loadDownloads: async () => {
+    const pid = get().activeProfileId;
+    if (!pid || !isTauri()) return;
+    try {
+      const list = await api.downloadsList();
+      if (get().activeProfileId !== pid) return;
+      set({ downloads: list });
+      if (list.some((d) => d.status === "downloading")) ensureDlPolling();
+    } catch {
+      /* elenco non disponibile: verrà riletto al prossimo aggiornamento */
+    }
+  },
+
+  startDownload: async (input) => {
+    const pid = get().activeProfileId;
+    if (!pid) return;
+    try {
+      const rec = await api.downloadStart({ ...input, profileId: pid });
+      if (get().activeProfileId !== pid) return;
+      set((s) => ({ downloads: [rec, ...s.downloads.filter((d) => d.id !== rec.id)] }));
+      get().toast("success", "Download avviato: lo trovi nella sezione Offline.");
+      ensureDlPolling();
+      void get().loadDownloads();
+    } catch (e) {
+      get().toast("error", errText(e));
+    }
+  },
+
+  removeDownload: async (id) => {
+    try {
+      const list = await api.downloadRemove(id);
+      set({ downloads: list });
+      get().toast("success", "Download rimosso.");
+      if (!list.some((d) => d.status === "downloading")) stopDlPolling();
+    } catch (e) {
+      get().toast("error", errText(e));
+    }
+  },
+
+  removeRecentResume: (id) => {
+    const pid = get().activeProfileId;
+    if (!pid) return;
+    const next = get().resume.filter((r) => r.id !== id);
+    lsSet(`rommat:resume:${pid}`, next);
+    set({ resume: next });
+    get().toast("info", "Rimosso dai visualizzati di recente.");
+  },
+
+  removeRecentLive: (id) => {
+    const pid = get().activeProfileId;
+    if (!pid) return;
+    const next = get().recents.filter((x) => x !== id);
+    lsSet(`rommat:recents:${pid}`, next);
+    set({ recents: next });
+    get().toast("info", "Rimosso dai visualizzati di recente.");
+  },
 
   loadEpgNow: async (ch, force = false) => {
     const st = get();

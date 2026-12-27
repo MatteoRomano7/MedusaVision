@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ComponentType, type Keyboard
 import {
   CalendarClock,
   Clapperboard,
+  Download,
+  History,
   LayoutDashboard,
   LayoutGrid,
   MonitorPlay,
@@ -36,6 +38,8 @@ const VIEW_CMDS: Array<{ view: View; title: string; sub: string; icon: Component
   { view: "guide", title: "Guida EPG", sub: "Palinsesto e programmi in onda", icon: CalendarClock, keys: "guida epg palinsesto programmi orari" },
   { view: "favorites", title: "Preferiti", sub: "Canali, film e serie salvati", icon: Star, keys: "preferiti salvati stella" },
   { view: "multistream", title: "Multistream", sub: "Fino a quattro flussi contemporanei", icon: LayoutGrid, keys: "multistream multi stream flussi finestre" },
+  { view: "downloads", title: "Download offline", sub: "Contenuti salvati per la visione offline", icon: Download, keys: "download offline scaricati salvati" },
+  { view: "recent", title: "Recenti", sub: "Riprendi o rimuovi i visualizzati di recente", icon: History, keys: "recenti visualizzati cronologia riprendi" },
   { view: "settings", title: "Impostazioni", sub: "Profili, sorgenti e credenziali", icon: Settings, keys: "impostazioni profili sorgenti configurazione" },
 ];
 

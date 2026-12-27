@@ -11,6 +11,8 @@ const TITLES: Record<View, string> = {
   favorites: "Preferiti",
   guide: "Guida EPG",
   multistream: "Multistream",
+  downloads: "Download offline",
+  recent: "Recenti",
   settings: "Impostazioni",
 };
 
@@ -19,6 +21,8 @@ const PLACEHOLDERS: Partial<Record<View, string>> = {
   movies: "Cerca film o categoria…",
   series: "Cerca serie o categoria…",
   favorites: "Cerca nei preferiti…",
+  downloads: "Cerca tra i download…",
+  recent: "Cerca nei visualizzati…",
   guide: "Cerca canale o gruppo…",
 };
 
@@ -32,6 +36,9 @@ export function Topbar() {
   const syncing = useApp((s) => s.syncing);
   const syncProfile = useApp((s) => s.syncProfile);
   const setPalette = useApp((s) => s.setPalette);
+  const downloads = useApp((s) => s.downloads);
+  const resume = useApp((s) => s.resume);
+  const recents = useApp((s) => s.recents);
 
   const groups = (key: "live" | "movies" | "series") => {
     const list = playlist?.[key] ?? [];
@@ -55,6 +62,12 @@ export function Topbar() {
     subtitle = `${favorites.channels.length + favorites.movies.length + favorites.series.length} elementi salvati`;
   } else if (view === "multistream") {
     subtitle = "Fino a 4 flussi in contemporanea";
+  } else if (view === "downloads") {
+    const done = downloads.filter((d) => d.status === "done").length;
+    const active = downloads.filter((d) => d.status === "downloading").length;
+    subtitle = downloads.length === 0 ? "Nessun contenuto offline" : `${done} disponibili offline${active ? ` · ${active} in corso` : ""}`;
+  } else if (view === "recent") {
+    subtitle = `${resume.length + recents.length} visualizzati di recente`;
   } else if (view === "settings") {
     subtitle = "Profili, sorgenti e scorciatoie";
   }

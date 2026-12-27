@@ -131,7 +131,17 @@ export interface ResumeEntry {
   subtitle?: string;
 }
 
-export type View = "home" | "live" | "movies" | "series" | "favorites" | "guide" | "multistream" | "settings";
+export type View =
+  | "home"
+  | "live"
+  | "movies"
+  | "series"
+  | "favorites"
+  | "guide"
+  | "multistream"
+  | "downloads"
+  | "recent"
+  | "settings";
 
 export interface ResolvedStream {
   url: string;
@@ -159,4 +169,25 @@ export interface Toast {
   id: number;
   kind: "info" | "success" | "error";
   message: string;
+}
+
+export type DownloadStatus = "downloading" | "done" | "error";
+
+export interface DownloadItem {
+  id: string;
+  kind: "movie" | "episode";
+  name: string;
+  subtitle?: string | null;
+  logo?: string | null;
+  seriesId?: string | null;
+  season?: number | null;
+  episode?: number | null;
+  episodeId?: string | null;
+  path: string;
+  size: number;
+  received: number;
+  total?: number | null;
+  status: DownloadStatus;
+  error?: string | null;
+  createdAt: number;
 }

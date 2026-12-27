@@ -57,7 +57,7 @@ L'APK è **universale** (`arm64-v8a` + `armeabi-v7a`) e si installa anche sul Fi
 Per installare da computer con ADB:
 
 ```bash
-adb install -r ROMMAT-TV-v0.3.0-android-universal.apk
+adb install -r ROMMAT-TV-v0.4.0-android-universal.apk
 ```
 
 ### Build Android
@@ -94,6 +94,9 @@ Nel player sono disponibili anche velocità di riproduzione, tracce audio e sott
 - **Preferiti**: stella su canali, film e serie, con viste dedicate e filtro di ricerca.
 - **Continua a guardare**: film ed episodi ripartono da dove erano rimasti; la riga in Home mostra la barra di avanzamento e sparisce a fine visione.
 - **Tasto Cerca in barra laterale**: apre la tavolozza comandi anche dal telecomando, riportando il fuoco sulla voce a chiusura.
+- **Download offline**: film ed episodi si salvano sul dispositivo con il pulsante di download (sulle card dei film e accanto agli episodi), con avanzamento, annullamento, retry e riproduzione anche senza connessione.
+- **Visualizzati di recente**: una vista dedicata a film, episodi e canali live aperti, con ripresa dal punto lasciato o rimozione dalla lista.
+- **Rail categorie**: colonna laterale con categorie, conteggi e nota contestuale in Live, Film, Serie TV, Download e Recenti.
 - **Player integrato**: stream live e VOD nella stessa finestra, con pannello laterale “In onda”, controlli in sovrimpressione e auto-hide.
 - **Multistream**: fino a 4 flussi contemporanei in griglia (1, 2 o 4 riquadri), con URL diretto o risoluzione del flusso, pausa, muto e chiusura indipendenti per riquadro.
 - **Aggiornamenti**: verifica della release più recente su GitHub senza autenticazione, download del pacchetto adatto a Linux x86_64 o macOS arm64 nella cartella Download (su Android TV viene indicato l'APK e si apre la pagina release nel browser) e link alla pagina della release.
@@ -102,18 +105,18 @@ Nel player sono disponibili anche velocità di riproduzione, tracce audio e sott
 
 ## Release
 
-Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/rommat-tv/releases/latest) (versione corrente `v0.3.0`):
+Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/rommat-tv/releases/latest) (versione corrente `v0.4.0`):
 
-- **macOS Apple Silicon**: `ROMMAT-TV-v0.3.0-macOS-arm64.zip` contiene `ROMMAT TV.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
-- **Linux x86_64 (CachyOS/Arch)**: `ROMMAT-TV-v0.3.0-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./rommat-tv`.
-- **Fire TV / Android TV**: `ROMMAT-TV-v0.3.0-android-universal.apk` (universale `arm64-v8a` + `armeabi-v7a`, Android 7+). Firmato con chiave release; installazione tramite Downloader, File manager o `adb install -r`.
+- **macOS Apple Silicon**: `ROMMAT-TV-v0.4.0-macOS-arm64.zip` contiene `ROMMAT TV.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
+- **Linux x86_64 (CachyOS/Arch)**: `ROMMAT-TV-v0.4.0-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./rommat-tv`.
+- **Fire TV / Android TV**: `ROMMAT-TV-v0.4.0-android-universal.apk` (universale `arm64-v8a` + `armeabi-v7a`, Android 7+). Firmato con chiave release; installazione tramite Downloader, File manager o `adb install -r`.
 
 ## Struttura
 
 ```
 src/                 frontend React + TypeScript + Tailwind 4 (Zustand per lo stato)
   components/        player, palette, drawer EPG, card, modale profilo
-  views/             home, live, film, serie, guida, preferiti, multistream, impostazioni
+  views/             home, live, film, serie, guida, preferiti, multistream, download, recenti, impostazioni
   lib/               tipi, API Tauri, store, formattazione
 src-tauri/           backend Rust (Tauri 2)
   src/lib.rs         comandi Tauri e orchestrazione
