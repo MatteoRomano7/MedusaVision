@@ -14,6 +14,7 @@ import { MoviesView } from "./views/MoviesView";
 import { SeriesView } from "./views/SeriesView";
 import { FavoritesView } from "./views/FavoritesView";
 import { GuideView } from "./views/GuideView";
+import { MultiView } from "./views/MultiView";
 import { SettingsView } from "./views/SettingsView";
 import { useApp } from "./lib/store";
 
@@ -28,6 +29,8 @@ function CurrentView() {
       return <SeriesView />;
     case "guide":
       return <GuideView />;
+    case "multistream":
+      return <MultiView />;
     case "favorites":
       return <FavoritesView />;
     case "settings":

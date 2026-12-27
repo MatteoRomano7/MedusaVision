@@ -175,3 +175,9 @@ pub struct NativePlaybackSnapshot {
     #[serde(default)]
     pub average_frame_processing_us: f64,
 }
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeSurfaceOrderRequest {
+    pub on_top: bool,
+}

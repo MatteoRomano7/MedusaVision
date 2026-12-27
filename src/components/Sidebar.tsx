@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Film,
   Home,
+  LayoutGrid,
   MonitorPlay,
   Plus,
   RefreshCw,
@@ -23,6 +24,7 @@ const NAV: Array<{ view: View; label: string; icon: typeof Home; countKey?: "liv
   { view: "movies", label: "Film", icon: Film, countKey: "movies" },
   { view: "series", label: "Serie TV", icon: MonitorPlay, countKey: "series" },
   { view: "guide", label: "Guida EPG", icon: CalendarClock },
+  { view: "multistream", label: "Multistream", icon: LayoutGrid },
   { view: "favorites", label: "Preferiti", icon: Star, countKey: "fav" },
 ];
 

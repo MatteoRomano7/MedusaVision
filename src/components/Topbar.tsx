@@ -10,6 +10,7 @@ const TITLES: Record<View, string> = {
   series: "Serie TV",
   favorites: "Preferiti",
   guide: "Guida EPG",
+  multistream: "Multistream",
   settings: "Impostazioni",
 };
 
@@ -52,6 +53,8 @@ export function Topbar() {
     subtitle = `${playlist.live.length} canali in palinsesto`;
   } else if (view === "favorites") {
     subtitle = `${favorites.channels.length + favorites.movies.length + favorites.series.length} elementi salvati`;
+  } else if (view === "multistream") {
+    subtitle = "Fino a 4 flussi in contemporanea";
   } else if (view === "settings") {
     subtitle = "Profili, sorgenti e scorciatoie";
   }

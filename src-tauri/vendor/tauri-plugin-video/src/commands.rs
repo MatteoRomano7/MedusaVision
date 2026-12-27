@@ -23,6 +23,22 @@ pub(crate) async fn native_open<R: Runtime>(
     }
 }
 
+#[command]
+pub(crate) async fn native_surface_order<R: Runtime>(
+    app: AppHandle<R>,
+    on_top: bool,
+) -> Result<()> {
+    #[cfg(mobile)]
+    {
+        let _ = (app, on_top);
+        Ok(())
+    }
+    #[cfg(desktop)]
+    {
+        app.video().desktop().surface_order_native(on_top)
+    }
+}
+
 fn require_native_protocol(actual: Option<u32>, package_version: Option<&str>) -> Result<()> {
     let package_version = package_version.filter(|version| !version.trim().is_empty());
     if actual == Some(VIDEO_PLUGIN_PROTOCOL_VERSION) && package_version.is_some() {

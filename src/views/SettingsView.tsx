@@ -2,7 +2,10 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   Command,
+  Download,
+  ExternalLink,
   Keyboard,
   Pencil,
   Plus,
@@ -15,7 +18,8 @@ import {
 import { GhostButton, PrimaryButton } from "../components/Bits";
 import { useApp } from "../lib/store";
 import { cx, fmtDate, initials } from "../lib/format";
-import type { Profile } from "../lib/types";
+import type { Profile, UpdateInfo } from "../lib/types";
+import { api, errText } from "../lib/api";
 
 function safeHost(url?: string | null): string {
   if (!url) return "";
@@ -43,8 +47,14 @@ export function SettingsView() {
   const activate = useApp((s) => s.activate);
   const syncProfile = useApp((s) => s.syncProfile);
   const deleteProfile = useApp((s) => s.deleteProfile);
+  const toast = useApp((s) => s.toast);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [downloadingUpdate, setDownloadingUpdate] = useState(false);
+  const [downloadedPath, setDownloadedPath] = useState<string | null>(null);
 
   const active = useMemo(() => profiles.find((p) => p.id === activeId) ?? null, [profiles, activeId]);
 
@@ -61,6 +71,45 @@ export function SettingsView() {
   const doDelete = async (id: string) => {
     setConfirmId(null);
     await deleteProfile(id);
+  };
+
+  const checkUpdates = async () => {
+    if (checkingUpdate || downloadingUpdate) return;
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    setDownloadedPath(null);
+    try {
+      setUpdateInfo(await api.checkUpdate());
+    } catch (e) {
+      setUpdateInfo(null);
+      setUpdateError(errText(e));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const downloadUpdate = async () => {
+    if (!updateInfo?.hasUpdate || downloadingUpdate) return;
+    setDownloadingUpdate(true);
+    setUpdateError(null);
+    try {
+      const path = await api.downloadUpdate();
+      setDownloadedPath(path);
+      toast("success", "Nuova versione scaricata nella cartella Download.");
+    } catch (e) {
+      setUpdateError(errText(e));
+    } finally {
+      setDownloadingUpdate(false);
+    }
+  };
+
+  const openRelease = async () => {
+    if (!updateInfo) return;
+    try {
+      await api.openRelease(updateInfo.htmlUrl);
+    } catch (e) {
+      toast("error", errText(e));
+    }
   };
 
   return (
@@ -221,6 +270,112 @@ export function SettingsView() {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </section>
+
+        {/* Aggiornamenti */}
+        <section className="mt-4 rounded-2xl border border-white/[.06] bg-panel/40 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[12.5px] font-semibold text-white">
+                <Download className="h-4 w-4 text-gold" /> Aggiornamenti
+                {updateInfo && (
+                  <span className="rounded-full border border-white/10 bg-white/[.05] px-2 py-0.5 text-[10px] font-medium tabular-nums text-mute">
+                    v{updateInfo.currentVersion}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 max-w-[520px] text-[12px] leading-relaxed text-mute">
+                Controlla su GitHub se è disponibile una nuova release e scarica il pacchetto per questo sistema.
+              </p>
+            </div>
+            <GhostButton
+              onClick={() => void checkUpdates()}
+              disabled={checkingUpdate || downloadingUpdate}
+              className="!inline-flex !items-center !gap-2 !shrink-0"
+            >
+              <RefreshCw className={cx("h-3.5 w-3.5", checkingUpdate && "animate-spin")} />
+              {checkingUpdate ? "Controllo…" : "Controlla aggiornamenti"}
+            </GhostButton>
+          </div>
+
+          {updateError && (
+            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-400/20 bg-red-400/[.07] px-3.5 py-3 text-[12px] leading-relaxed text-red-100/90">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
+              <span className="break-words">{updateError}</span>
+            </div>
+          )}
+
+          {updateInfo && !updateInfo.hasUpdate && (
+            <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-emerald-400/20 bg-emerald-400/[.07] px-3.5 py-3 text-[12px] text-emerald-100/90">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
+              <span>
+                Hai già la versione più recente, <span className="font-semibold text-white">v{updateInfo.currentVersion}</span>.
+              </span>
+            </div>
+          )}
+
+          {updateInfo?.hasUpdate && (
+            <div className="mt-4 rounded-xl border border-gold/25 bg-gold/[.06] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[13.5px] font-semibold text-white">
+                      Nuova versione v{updateInfo.latestVersion} disponibile
+                    </span>
+                    <span className="rounded-full border border-gold/30 bg-gold/15 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-gold2">
+                      Aggiornamento
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[11.5px] text-mute">
+                    {updateInfo.releaseName}
+                    {updateInfo.publishedAt
+                      ? ` · pubblicata il ${new Date(updateInfo.publishedAt).toLocaleDateString("it-IT", { day: "2-digit", month: "long", year: "numeric" })}`
+                      : ""}
+                    {updateInfo.assetName
+                      ? ` · ${updateInfo.assetName}${updateInfo.assetSize ? ` (${(updateInfo.assetSize / 1024 / 1024).toFixed(1)} MB)` : ""}`
+                      : " · nessun pacchetto per questo sistema"}
+                  </div>
+                  {updateInfo.notes && (
+                    <p className="mt-2 line-clamp-3 whitespace-pre-line break-words text-[11.5px] leading-relaxed text-white/65">
+                      {updateInfo.notes}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                {updateInfo.assetName && (
+                  <button
+                    type="button"
+                    onClick={() => void downloadUpdate()}
+                    disabled={downloadingUpdate}
+                    className="btn-gold inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {downloadingUpdate ? (
+                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-ink/25 border-t-ink" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    {downloadingUpdate ? "Scarico…" : `Scarica v${updateInfo.latestVersion}`}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void openRelease()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[.05] px-3.5 py-2 text-[12px] font-medium text-white/85 transition hover:bg-white/[.1] hover:text-white"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> Apri release su GitHub
+                </button>
+              </div>
+              {downloadedPath && (
+                <div className="mt-3 flex items-start gap-2 rounded-lg border border-emerald-400/20 bg-emerald-400/[.07] px-3 py-2.5 text-[11.5px] leading-relaxed text-emerald-100/90">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                  <span className="min-w-0 break-words">
+                    File salvato in <span className="font-medium text-white">{downloadedPath}</span>
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </section>

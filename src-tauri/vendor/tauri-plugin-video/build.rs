@@ -5,6 +5,7 @@ const COMMANDS: &[&str] = &[
     "native_layout",
     "native_stats",
     "native_close",
+    "native_surface_order",
 ];
 
 #[cfg(not(target_os = "macos"))]

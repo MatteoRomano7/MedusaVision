@@ -65,6 +65,16 @@ impl<R: Runtime> DesktopVideo<R> {
     }
 
     #[cfg(target_os = "linux")]
+    pub fn surface_order_native(&self, on_top: bool) -> crate::Result<()> {
+        self.run_on_main(move |_| linux_surface::set_fixed_on_top(on_top))
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub fn surface_order_native(&self, _on_top: bool) -> crate::Result<()> {
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
     pub fn stats_native(
         &self,
         payload: NativeSessionRequest,
@@ -328,7 +338,13 @@ mod linux {
             Backend::Mpv => super::linux_mpv::close(payload),
         };
         if result.is_ok() {
-            ACTIVE_BACKEND.with(|active| *active.borrow_mut() = None);
+            let remaining = match backend {
+                Backend::Gstreamer => false,
+                Backend::Mpv => super::linux_mpv::has_sessions(),
+            };
+            if !remaining {
+                ACTIVE_BACKEND.with(|active| *active.borrow_mut() = None);
+            }
         }
         result
     }
@@ -386,7 +402,7 @@ mod linux {
 
 #[cfg(target_os = "linux")]
 mod linux_surface {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
 
     use gtk::prelude::*;
     use tauri::{AppHandle, Manager, Runtime};
@@ -395,9 +411,11 @@ mod linux_surface {
 
     thread_local! {
         static HOST: RefCell<Option<SurfaceHost>> = const { RefCell::new(None) };
+        static FIXED_ON_TOP: Cell<bool> = const { Cell::new(false) };
     }
 
     struct SurfaceHost {
+        overlay: gtk::Overlay,
         fixed: gtk::Fixed,
     }
 
@@ -456,9 +474,37 @@ mod linux_surface {
             overlay.add(&opaque_base);
             overlay.add_overlay(&fixed);
             overlay.add_overlay(&child);
+            if FIXED_ON_TOP.with(Cell::get) {
+                // -1 is GTK's "top of the overlay stack" position. The layer
+                // must stay input-transparent so DOM buttons remain clickable.
+                overlay.reorder_overlay(&fixed, -1);
+                overlay.set_overlay_pass_through(&fixed, true);
+            }
             gtk_window.add(&overlay);
             gtk_window.show_all();
-            *slot.borrow_mut() = Some(SurfaceHost { fixed });
+            *slot.borrow_mut() = Some(SurfaceHost { overlay: overlay.clone(), fixed });
+            Ok(())
+        })
+    }
+
+    /// Native video normally sits below the WebView so DOM controls can cover
+    /// it through a hole punched in the transparent page. The multistream grid
+    /// has several surfaces and keeps its controls outside the video rects, so
+    /// the native layer is raised above the WebView instead.
+    pub fn set_fixed_on_top(on_top: bool) -> Result<()> {
+        // The multi-stream view asks for top placement before its first player
+        // exists, so remember the request and apply it whenever the host is
+        // created later.
+        FIXED_ON_TOP.with(|flag| flag.set(on_top));
+        HOST.with(|host| {
+            if let Some(host) = host.borrow().as_ref() {
+                // GTK treats -1 as the topmost slot; 0 keeps the native layer
+                // under the WebView so the single player's DOM controls cover it.
+                // Pass-through keeps the raised video from capturing DOM clicks.
+                host.overlay
+                    .reorder_overlay(&host.fixed, if on_top { -1 } else { 0 });
+                host.overlay.set_overlay_pass_through(&host.fixed, on_top);
+            }
             Ok(())
         })
     }
@@ -488,6 +534,7 @@ mod linux_surface {
             } else {
                 host.fixed.move_(widget, x, y);
             }
+            widget.show_all();
             widget.set_size_request(width, height);
             widget.queue_resize();
             host.fixed.queue_resize();
@@ -1213,7 +1260,10 @@ mod linux_mpv {
     }
 
     thread_local! {
-        static PLAYER: RefCell<Option<MpvPlayer>> = const { RefCell::new(None) };
+        // ROMMAT TV: one mpv surface per multiplex pane. Closed players are
+        // parked (hidden, empty session key) and reused to avoid invalidating
+        // WebKit's transparent layer on Wayland.
+        static PLAYER: RefCell<Vec<MpvPlayer>> = const { RefCell::new(Vec::new()) };
     }
 
     #[derive(Clone)]
@@ -1291,7 +1341,10 @@ mod linux_mpv {
         super::linux_surface::ensure_host(app)?;
         PLAYER.with(|slot| {
             let mut slot = slot.borrow_mut();
-            if let Some(player) = slot.as_mut() {
+            if let Some(player) = slot
+                .iter_mut()
+                .find(|p| p.session_key == payload.session_key || p.session_key.is_empty())
+            {
                 load_source(player, &payload)?;
                 return snapshot(player);
             }
@@ -1303,7 +1356,7 @@ mod linux_mpv {
             if std::env::var_os("TAURI_VIDEO_TELEMETRY").is_some() {
                 eprintln!("mpv init: initial snapshot complete");
             }
-            *slot = Some(player);
+            slot.push(player);
             Ok(result)
         })
     }
@@ -1642,7 +1695,8 @@ mod linux_mpv {
         PLAYER.with(|slot| {
             let mut slot = slot.borrow_mut();
             let player = slot
-                .as_mut()
+                .iter_mut()
+                .find(|p| p.session_key == payload.session_key)
                 .ok_or_else(|| Error::InvalidRequest("native player is not open".into()))?;
             ensure_session(&player.session_key, &payload.session_key)?;
             match payload.action.as_str() {
@@ -1712,7 +1766,8 @@ mod linux_mpv {
         PLAYER.with(|slot| {
             let slot = slot.borrow();
             let player = slot
-                .as_ref()
+                .iter()
+                .find(|p| p.session_key == payload.session_key)
                 .ok_or_else(|| Error::InvalidRequest("native player is not open".into()))?;
             ensure_session(&player.session_key, &payload.session_key)?;
             super::linux_surface::place_widget(
@@ -1760,7 +1815,8 @@ mod linux_mpv {
         PLAYER.with(|slot| {
             let mut slot = slot.borrow_mut();
             let player = slot
-                .as_mut()
+                .iter_mut()
+                .find(|p| p.session_key == payload.session_key)
                 .ok_or_else(|| Error::InvalidRequest("native player is not open".into()))?;
             ensure_session(&player.session_key, &payload.session_key)?;
             snapshot(player)
@@ -1768,51 +1824,54 @@ mod linux_mpv {
     }
 
     pub fn close(payload: NativeSessionRequest) -> Result<()> {
-        let owns_player = PLAYER.with(|slot| {
-            slot.borrow()
-                .as_ref()
-                .is_some_and(|player| player.session_key == payload.session_key)
-        });
-        if owns_player {
-            park_player()?;
-        }
-        Ok(())
+        PLAYER.with(|slot| {
+            let mut slot = slot.borrow_mut();
+            if let Some(player) = slot
+                .iter_mut()
+                .find(|p| p.session_key == payload.session_key)
+            {
+                park_player(player)?;
+                player.session_key.clear();
+                player.tracks.clear();
+                player.track_targets.clear();
+                player.tracks_dirty = true;
+                *player.error.borrow_mut() = None;
+            }
+            Ok(())
+        })
     }
 
     pub fn owns_session(session_key: &str) -> bool {
         PLAYER.with(|slot| {
             slot.borrow()
-                .as_ref()
-                .is_some_and(|player| player.session_key == session_key)
+                .iter()
+                .any(|player| player.session_key == session_key)
+        })
+    }
+
+    pub fn has_sessions() -> bool {
+        PLAYER.with(|slot| {
+            slot.borrow()
+                .iter()
+                .any(|player| !player.session_key.is_empty())
         })
     }
 
     pub fn force_close() -> Result<()> {
         PLAYER.with(|slot| {
-            slot.borrow_mut().take();
+            slot.borrow_mut().clear();
         });
         Ok(())
     }
 
-    fn park_player() -> Result<()> {
-        PLAYER.with(|slot| {
-            let mut slot = slot.borrow_mut();
-            let Some(player) = slot.as_mut() else {
-                return Ok(());
-            };
-            // Keep GtkGLArea and libmpv's render context alive between source
-            // changes. Destroying and immediately recreating a native GL child
-            // can invalidate WebKit's transparent composited layer on Wayland,
-            // leaving a live DOM whose pixels are no longer presented.
-            player.mpv.command("stop", &[]).map_err(mpv_error)?;
-            player.widget.hide();
-            player.session_key.clear();
-            player.tracks.clear();
-            player.track_targets.clear();
-            player.tracks_dirty = true;
-            *player.error.borrow_mut() = None;
-            Ok(())
-        })
+    fn park_player(player: &MpvPlayer) -> Result<()> {
+        // Keep GtkGLArea and libmpv's render context alive between source
+        // changes. Destroying and immediately recreating a native GL child
+        // can invalidate WebKit's transparent composited layer on Wayland,
+        // leaving a live DOM whose pixels are no longer presented.
+        player.mpv.command("stop", &[]).map_err(mpv_error)?;
+        player.widget.hide();
+        Ok(())
     }
 
     fn snapshot(player: &mut MpvPlayer) -> Result<NativePlaybackSnapshot> {

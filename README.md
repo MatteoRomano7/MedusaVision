@@ -1,6 +1,6 @@
 # ROMMAT TV
 
-Player IPTV desktop per Linux e macOS con interfaccia scura e dettagli oro: playlist **M3U**, portali **Xtream Codes**, guida **EPG** (XMLTV e Xtream), **preferiti**, cronologia e player video **integrato nella stessa finestra** (libmpv via `tauri-plugin-video`), con **mini player PiP** sempre in primo piano.
+Player IPTV desktop per Linux e macOS con interfaccia scura e dettagli oro: playlist **M3U**, portali **Xtream Codes**, guida **EPG** (XMLTV e Xtream), **preferiti**, cronologia e player video **integrato nella stessa finestra** (libmpv via `tauri-plugin-video`), con **mini player PiP** sempre in primo piano, **multistream fino a 4 canali** affiancati e controllo aggiornamenti dalle release GitHub.
 
 > Usa ROMMAT TV solo con abbonamenti e sorgenti che hai il diritto di riprodurre.
 
@@ -66,6 +66,8 @@ Nel player sono disponibili anche velocità di riproduzione, tracce audio e sott
 - **EPG**: Xtream `get_short_epg` (in onda) e `get_simple_data_table` (giorno); M3U da XMLTV scaricato e messo in cache 12 ore (max 120 MB). Programma in onda, prossimo e barra di avanzamento.
 - **Preferiti**: stella su canali, film e serie, con viste dedicate e filtro di ricerca.
 - **Player integrato**: stream live e VOD nella stessa finestra, con pannello laterale “In onda”, controlli in sovrimpressione e auto-hide.
+- **Multistream**: fino a 4 flussi contemporanei in griglia (1, 2 o 4 riquadri), con URL diretto o risoluzione del flusso, pausa, muto e chiusura indipendenti per riquadro.
+- **Aggiornamenti**: verifica della release più recente su GitHub senza autenticazione, download del pacchetto adatto a Linux x86_64 o macOS arm64 nella cartella Download e link alla pagina della release.
 - **Command palette**: navigazione completa con tastiera e mouse, ricerca a due livelli (sezioni e risultati del catalogo).
 - **Stati di errore leggibili** in italiano: server non raggiungibile, playlist non valida, password mancante dal portachiavi, canale senza EPG, ecc.
 
@@ -81,7 +83,7 @@ Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/
 ```
 src/                 frontend React + TypeScript + Tailwind 4 (Zustand per lo stato)
   components/        player, palette, drawer EPG, card, modale profilo
-  views/             home, live, film, serie, guida, preferiti, impostazioni
+  views/             home, live, film, serie, guida, preferiti, multistream, impostazioni
   lib/               tipi, API Tauri, store, formattazione
 src-tauri/           backend Rust (Tauri 2)
   src/lib.rs         comandi Tauri e orchestrazione

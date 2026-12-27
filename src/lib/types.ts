@@ -112,7 +112,27 @@ export interface PlayableItem {
   year?: string | null;
 }
 
-export type View = "home" | "live" | "movies" | "series" | "favorites" | "guide" | "settings";
+export type View = "home" | "live" | "movies" | "series" | "favorites" | "guide" | "multistream" | "settings";
+
+export interface ResolvedStream {
+  url: string;
+  title: string | null;
+  userAgent: string | null;
+  headers: Record<string, string>;
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseName: string;
+  publishedAt: string | null;
+  notes: string;
+  htmlUrl: string;
+  assetName: string | null;
+  assetUrl: string | null;
+  assetSize: number | null;
+}
 
 export type FavKind = "channels" | "movies" | "series";
 

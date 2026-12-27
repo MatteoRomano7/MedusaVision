@@ -6,7 +6,9 @@ import type {
   Playlist,
   Profile,
   ProfileInput,
+  ResolvedStream,
   SeriesDetail,
+  UpdateInfo,
 } from "./types";
 
 export const api = {
@@ -33,6 +35,11 @@ export const api = {
     invoke<Favorites>("toggle_favorite", { profileId, kind, itemId }),
   pipEnter: () => invoke<void>("pip_enter"),
   pipExit: () => invoke<void>("pip_exit"),
+  resolveStream: (url: string) => invoke<ResolvedStream>("resolve_stream", { url }),
+  surfaceOrder: (onTop: boolean) => invoke<void>("plugin:video|native_surface_order", { onTop }),
+  checkUpdate: () => invoke<UpdateInfo>("check_update"),
+  downloadUpdate: () => invoke<string>("download_update"),
+  openRelease: (url: string) => invoke<void>("open_release", { url }),
 };
 
 export function isTauri(): boolean {

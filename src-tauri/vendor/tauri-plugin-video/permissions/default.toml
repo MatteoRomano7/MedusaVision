@@ -7,4 +7,5 @@ permissions = [
   "allow-native-layout",
   "allow-native-stats",
   "allow-native-close",
+  "allow-native-surface-order",
 ]

@@ -700,6 +700,138 @@ fn pip_enter(app: tauri::AppHandle, state: tauri::State<PipState>) -> Result<(),
     }
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ResolvedStream {
+    url: String,
+    title: Option<String>,
+    user_agent: Option<String>,
+    headers: std::collections::BTreeMap<String, String>,
+}
+
+fn is_direct_media_url(url: &reqwest::Url) -> bool {
+    let path = url.path().to_ascii_lowercase();
+    [".m3u8", ".mpd", ".mp4", ".m4v", ".webm", ".mkv", ".ts", ".flv", ".mov"]
+        .iter()
+        .any(|ext| path.ends_with(ext))
+}
+
+fn string_headers(value: Option<&serde_json::Value>) -> std::collections::BTreeMap<String, String> {
+    let mut out = std::collections::BTreeMap::new();
+    if let Some(map) = value.and_then(|v| v.as_object()) {
+        for (k, v) in map {
+            if let Some(text) = v.as_str() {
+                out.insert(k.clone(), text.to_string());
+            }
+        }
+    }
+    out
+}
+
+fn resolve_with_ytdlp(url: &str) -> Result<ResolvedStream, String> {
+    let output = std::process::Command::new("yt-dlp")
+        .args([
+            "--dump-single-json",
+            "--no-playlist",
+            "--no-warnings",
+            "--no-progress",
+            "--socket-timeout",
+            "15",
+            "--",
+            url,
+        ])
+        .output()
+        .map_err(|_| "yt-dlp non è installato o non è eseguibile: incolla un link diretto (m3u8, mpd, mp4).".to_string())?;
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr);
+        let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("estrazione non riuscita");
+        return Err(format!("yt-dlp non riesce a estrarre lo stream: {}", line.trim().trim_start_matches("ERROR: ")));
+    }
+    let info: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|_| "Risposta di yt-dlp non valida.".to_string())?;
+    let formats = info
+        .get("formats")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+
+    let mut chosen: Option<(String, Option<&serde_json::Value>)> = None;
+    // Prefer a single progressive/HLS format with both video and audio so mpv
+    // can open it with one URI.
+    for f in formats.iter().rev() {
+        let Some(u) = f.get("url").and_then(|v| v.as_str()).filter(|u| !u.is_empty()) else { continue };
+        let proto = f.get("protocol").and_then(|v| v.as_str()).unwrap_or("");
+        if proto == "mhtml" {
+            continue;
+        }
+        let has_video = f.get("vcodec").and_then(|v| v.as_str()).is_some_and(|c| c != "none");
+        let has_audio = f.get("acodec").and_then(|v| v.as_str()).is_some_and(|c| c != "none");
+        if has_video && has_audio {
+            chosen = Some((u.to_string(), Some(f)));
+            break;
+        }
+    }
+    if chosen.is_none() {
+        for f in formats.iter().rev() {
+            let Some(u) = f.get("url").and_then(|v| v.as_str()).filter(|u| !u.is_empty()) else { continue };
+            let proto = f.get("protocol").and_then(|v| v.as_str()).unwrap_or("");
+            let has_video = f.get("vcodec").and_then(|v| v.as_str()).is_some_and(|c| c != "none");
+            if proto != "mhtml" && has_video {
+                chosen = Some((u.to_string(), Some(f)));
+                break;
+            }
+        }
+    }
+    let (direct, format) = match chosen {
+        Some(found) => found,
+        None => {
+            let direct = info
+                .get("url")
+                .and_then(|v| v.as_str())
+                .filter(|u| !u.is_empty())
+                .ok_or_else(|| "Nessun formato video riproducibile trovato nel link.".to_string())?;
+            (direct.to_string(), None)
+        }
+    };
+    let mut headers = string_headers(format.and_then(|f| f.get("http_headers")));
+    if headers.is_empty() {
+        headers = string_headers(info.get("http_headers"));
+    }
+    let user_agent = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("user-agent"))
+        .map(|(_, v)| v.clone());
+    Ok(ResolvedStream {
+        url: direct,
+        title: info.get("title").and_then(|v| v.as_str()).map(str::to_string),
+        user_agent,
+        headers,
+    })
+}
+
+#[tauri::command]
+async fn resolve_stream(url: String) -> Result<ResolvedStream, String> {
+    let url = url.trim().to_string();
+    if url.is_empty() {
+        return Err("Inserisci il link di uno stream.".to_string());
+    }
+    let parsed = reqwest::Url::parse(&url).map_err(|_| "Link non valido: serve un indirizzo http o https.".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Sono supportati solo link http o https.".to_string());
+    }
+    if is_direct_media_url(&parsed) {
+        return Ok(ResolvedStream {
+            url,
+            title: None,
+            user_agent: None,
+            headers: Default::default(),
+        });
+    }
+    tauri::async_runtime::spawn_blocking(move || resolve_with_ytdlp(&url))
+        .await
+        .map_err(|e| format!("Estrazione interrotta: {e}"))?
+}
+
 /// Ripristina posizione, dimensioni e stile della finestra precedenti al PiP.
 #[tauri::command]
 fn pip_exit(app: tauri::AppHandle, state: tauri::State<PipState>) -> Result<(), String> {
@@ -718,6 +850,298 @@ fn pip_exit(app: tauri::AppHandle, state: tauri::State<PipState>) -> Result<(), 
         hyprland_toggle_floating();
     }
     restored
+}
+
+
+const UPDATE_REPO_PAGE: &str = "https://github.com/MatteoRomano7/rommat-tv";
+const UPDATE_RELEASES_PREFIX: &str = "https://github.com/MatteoRomano7/rommat-tv/releases";
+const UPDATE_API_LATEST: &str =
+    "https://api.github.com/repos/MatteoRomano7/rommat-tv/releases/latest";
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateInfo {
+    current_version: String,
+    latest_version: String,
+    has_update: bool,
+    release_name: String,
+    published_at: Option<String>,
+    notes: String,
+    html_url: String,
+    asset_name: Option<String>,
+    asset_url: Option<String>,
+    asset_size: Option<u64>,
+}
+
+struct PickedAsset {
+    name: String,
+    url: String,
+    size: Option<u64>,
+}
+
+struct AppVersion {
+    nums: Vec<u64>,
+    pre: Option<String>,
+}
+
+fn parse_app_version(raw: &str) -> Option<AppVersion> {
+    let clean = raw.trim().trim_start_matches(['v', 'V']);
+    let clean = clean.split('+').next().unwrap_or(clean);
+    let (core, pre) = match clean.split_once('-') {
+        Some((core, pre)) if !pre.is_empty() => (core, Some(pre.to_string())),
+        Some((core, _)) => (core, None),
+        None => (clean, None),
+    };
+    if core.is_empty() {
+        return None;
+    }
+    let mut nums = Vec::new();
+    for part in core.split('.') {
+        nums.push(part.parse::<u64>().ok()?);
+    }
+    Some(AppVersion { nums, pre })
+}
+
+fn version_cmp(a: &AppVersion, b: &AppVersion) -> std::cmp::Ordering {
+    let len = a.nums.len().max(b.nums.len());
+    for i in 0..len {
+        let left = a.nums.get(i).copied().unwrap_or(0);
+        let right = b.nums.get(i).copied().unwrap_or(0);
+        let ord = left.cmp(&right);
+        if ord != std::cmp::Ordering::Equal {
+            return ord;
+        }
+    }
+    match (&a.pre, &b.pre) {
+        (None, None) => std::cmp::Ordering::Equal,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (Some(left), Some(right)) => left.cmp(right),
+    }
+}
+
+fn is_newer_version(latest: &str, current: &str) -> bool {
+    match (parse_app_version(latest), parse_app_version(current)) {
+        (Some(latest), Some(current)) => version_cmp(&latest, &current) == std::cmp::Ordering::Greater,
+        _ => latest.trim_start_matches(['v', 'V']) != current.trim_start_matches(['v', 'V']),
+    }
+}
+
+fn pick_platform_asset(assets: &[serde_json::Value]) -> Option<PickedAsset> {
+    let os_tokens: &[&str] = if cfg!(target_os = "macos") {
+        &["macos", "darwin", "osx"]
+    } else if cfg!(target_os = "linux") {
+        &["linux"]
+    } else if cfg!(target_os = "windows") {
+        &["windows", "win64", "win32"]
+    } else {
+        &[]
+    };
+    let arch_tokens: &[&str] = if cfg!(target_arch = "aarch64") {
+        &["arm64", "aarch64"]
+    } else if cfg!(target_arch = "x86_64") {
+        &["x86_64", "amd64", "x64"]
+    } else if cfg!(target_arch = "x86") {
+        &["i686", "x86"]
+    } else {
+        &[]
+    };
+    let all_arch_tokens = ["arm64", "aarch64", "x86_64", "amd64", "x64", "i686", "x86", "universal"];
+    let mut fallback: Option<PickedAsset> = None;
+
+    for asset in assets {
+        let Some(name) = asset.get("name").and_then(|v| v.as_str()) else { continue };
+        let Some(url) = asset.get("browser_download_url").and_then(|v| v.as_str()) else { continue };
+        let lower = name.to_ascii_lowercase();
+        if !os_tokens.iter().any(|token| lower.contains(token)) {
+            continue;
+        }
+        let item = PickedAsset {
+            name: name.to_string(),
+            url: url.to_string(),
+            size: asset.get("size").and_then(|v| v.as_u64()),
+        };
+        if arch_tokens.iter().any(|token| lower.contains(token)) {
+            return Some(item);
+        }
+        if lower.contains("universal") && fallback.is_none() {
+            fallback = Some(item);
+        } else if fallback.is_none() && !all_arch_tokens.iter().any(|token| lower.contains(token)) {
+            fallback = Some(item);
+        }
+    }
+    fallback
+}
+
+fn github_request_error(status: reqwest::StatusCode, body: &str) -> String {
+    let message = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(str::to_string))
+        .unwrap_or_default();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return "Nessuna release pubblicata su GitHub per ROMMAT TV.".to_string();
+    }
+    if status == reqwest::StatusCode::FORBIDDEN && message.to_ascii_lowercase().contains("rate limit") {
+        return "GitHub ha limitato temporaneamente le richieste: riprova tra qualche minuto.".to_string();
+    }
+    if message.is_empty() {
+        format!("GitHub ha risposto con errore {} ({status}).", status.as_u16())
+    } else {
+        format!("GitHub non ha restituito la release: {message}")
+    }
+}
+
+async fn fetch_latest_update(http: &reqwest::Client) -> Result<UpdateInfo, String> {
+    let response = http
+        .get(UPDATE_API_LATEST)
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|e| format!("Impossibile contattare GitHub: {e}"))?;
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|e| format!("Risposta di GitHub non leggibile: {e}"))?;
+    if !status.is_success() {
+        return Err(github_request_error(status, &body));
+    }
+    let json: serde_json::Value =
+        serde_json::from_str(&body).map_err(|_| "Risposta di GitHub non valida.".to_string())?;
+    let tag = json
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty())
+        .ok_or_else(|| "La release su GitHub non indica una versione.".to_string())?;
+    let latest_version = tag.trim_start_matches(['v', 'V']).to_string();
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let assets = json
+        .get("assets")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let picked = pick_platform_asset(&assets);
+    let release_name = json
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(tag)
+        .to_string();
+    let notes = json
+        .get("body")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(4000)
+        .collect::<String>();
+    let html_url = json
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .filter(|url| url.starts_with(UPDATE_RELEASES_PREFIX))
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("{UPDATE_REPO_PAGE}/releases/latest"));
+    Ok(UpdateInfo {
+        has_update: is_newer_version(&latest_version, &current_version),
+        current_version,
+        latest_version,
+        release_name,
+        published_at: json.get("published_at").and_then(|v| v.as_str()).map(str::to_string),
+        notes,
+        html_url,
+        asset_name: picked.as_ref().map(|a| a.name.clone()),
+        asset_url: picked.as_ref().map(|a| a.url.clone()),
+        asset_size: picked.as_ref().and_then(|a| a.size),
+    })
+}
+
+#[tauri::command]
+async fn check_update(state: tauri::State<'_, AppState>) -> Result<UpdateInfo, String> {
+    let http = state.http.clone();
+    fetch_latest_update(&http).await
+}
+
+fn safe_download_name(raw: &str) -> String {
+    let safe: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        .collect();
+    if safe.is_empty() {
+        "rommat-tv-update".to_string()
+    } else {
+        safe
+    }
+}
+
+#[tauri::command]
+async fn download_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let http = state.http.clone();
+    let info = fetch_latest_update(&http).await?;
+    if !info.has_update {
+        return Err(format!("La versione {} è già la più recente.", info.current_version));
+    }
+    let asset_name = info
+        .asset_name
+        .ok_or_else(|| "La release più recente non contiene un file per questo sistema.".to_string())?;
+    let asset_url = info
+        .asset_url
+        .ok_or_else(|| "La release più recente non contiene un file per questo sistema.".to_string())?;
+
+    let response = http
+        .get(&asset_url)
+        .timeout(Duration::from_secs(300))
+        .send()
+        .await
+        .map_err(|e| format!("Download non riuscito: {e}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("GitHub non ha consentito il download del file ({status})."));
+    }
+    if let Some(size) = response.content_length() {
+        if size > 512 * 1024 * 1024 {
+            return Err("Il file di aggiornamento è troppo grande per il download automatico.".to_string());
+        }
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| format!("Download interrotto: {e}"))?;
+    if bytes.len() > 512 * 1024 * 1024 {
+        return Err("Il file di aggiornamento è troppo grande per il download automatico.".to_string());
+    }
+    let downloads = app
+        .path()
+        .download_dir()
+        .map_err(|_| "Cartella Download non disponibile.".to_string())?;
+    std::fs::create_dir_all(&downloads)
+        .map_err(|e| format!("Impossibile preparare la cartella Download: {e}"))?;
+    let target = downloads.join(safe_download_name(&asset_name));
+    std::fs::write(&target, &bytes)
+        .map_err(|e| format!("Impossibile salvare il file scaricato: {e}"))?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn open_release(url: String) -> Result<(), String> {
+    let url = url.trim();
+    if !url.starts_with(UPDATE_RELEASES_PREFIX) {
+        return Err("Link alla release non valido.".to_string());
+    }
+    #[cfg(target_os = "linux")]
+    let status = std::process::Command::new("xdg-open").arg(url).status();
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open").arg(url).status();
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("cmd").args(["/C", "start", "", url]).status();
+    let status = status.map_err(|e| format!("Impossibile aprire il browser: {e}"))?;
+    if !status.success() {
+        return Err("Il browser non ha accettato il link alla release.".to_string());
+    }
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -747,7 +1171,11 @@ pub fn run() {
             get_favorites,
             toggle_favorite,
             pip_enter,
-            pip_exit
+            pip_exit,
+            resolve_stream,
+            check_update,
+            download_update,
+            open_release
         ])
         .run(tauri::generate_context!())
         .expect("errore durante l'avvio di ROMMAT TV");

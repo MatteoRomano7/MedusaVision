@@ -367,10 +367,22 @@
           "markdownDescription": "Denies the native_stats command without any pre-configured scope."
         },
         {
-          "description": "Verify, open, and control the native video player, update its layout, and read playback statistics\n#### This default permission set includes:\n\n- `allow-native-diagnostics`\n- `allow-native-open`\n- `allow-native-control`\n- `allow-native-layout`\n- `allow-native-stats`\n- `allow-native-close`",
+          "description": "Enables the native_surface_order command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-native-surface-order",
+          "markdownDescription": "Enables the native_surface_order command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the native_surface_order command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-native-surface-order",
+          "markdownDescription": "Denies the native_surface_order command without any pre-configured scope."
+        },
+        {
+          "description": "Verify, open, and control the native video player, update its layout, and read playback statistics\n#### This default permission set includes:\n\n- `allow-native-diagnostics`\n- `allow-native-open`\n- `allow-native-control`\n- `allow-native-layout`\n- `allow-native-stats`\n- `allow-native-close`\n- `allow-native-surface-order`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Verify, open, and control the native video player, update its layout, and read playback statistics\n#### This default permission set includes:\n\n- `allow-native-diagnostics`\n- `allow-native-open`\n- `allow-native-control`\n- `allow-native-layout`\n- `allow-native-stats`\n- `allow-native-close`"
+          "markdownDescription": "Verify, open, and control the native video player, update its layout, and read playback statistics\n#### This default permission set includes:\n\n- `allow-native-diagnostics`\n- `allow-native-open`\n- `allow-native-control`\n- `allow-native-layout`\n- `allow-native-stats`\n- `allow-native-close`\n- `allow-native-surface-order`"
         }
       ]
     }

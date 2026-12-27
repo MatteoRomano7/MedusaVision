@@ -84,6 +84,7 @@ impl Builder {
                 commands::native_layout,
                 commands::native_stats,
                 commands::native_close,
+                commands::native_surface_order,
             ])
             .setup(move |app, api| {
                 #[cfg(mobile)]

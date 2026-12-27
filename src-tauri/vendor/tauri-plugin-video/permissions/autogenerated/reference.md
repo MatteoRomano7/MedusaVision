@@ -10,6 +10,7 @@ Verify, open, and control the native video player, update its layout, and read p
 - `allow-native-layout`
 - `allow-native-stats`
 - `allow-native-close`
+- `allow-native-surface-order`
 
 ## Permission Table
 
@@ -172,6 +173,32 @@ Enables the native_stats command without any pre-configured scope.
 <td>
 
 Denies the native_stats command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`video:allow-native-surface-order`
+
+</td>
+<td>
+
+Enables the native_surface_order command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`video:deny-native-surface-order`
+
+</td>
+<td>
+
+Denies the native_surface_order command without any pre-configured scope.
 
 </td>
 </tr>

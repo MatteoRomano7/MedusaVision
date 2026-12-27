@@ -56,7 +56,7 @@ fn schedule_redraw() {
         REDRAW_PENDING.store(false, Ordering::Release);
         PLAYER.with(|slot| {
             if let Ok(slot) = slot.try_borrow() {
-                if let Some(player) = slot.as_ref() {
+                for player in slot.iter().filter(|player| !player.session_key.is_empty()) {
                     if let Err(error) = render_now(player) {
                         tracing::debug!(%error, "macOS mpv redraw failed");
                     }
@@ -182,7 +182,8 @@ impl Drop for MpvPlayer {
 }
 
 thread_local! {
-    static PLAYER: RefCell<Option<MpvPlayer>> = const { RefCell::new(None) };
+    // ROMMAT TV: one macOS software-rendered surface per multiplex pane.
+    static PLAYER: RefCell<Vec<MpvPlayer>> = const { RefCell::new(Vec::new()) };
 }
 
 fn ensure_c_locale() -> Result<()> {
@@ -632,15 +633,17 @@ pub fn open<R: Runtime>(
     payload: NativeOpenRequest,
 ) -> Result<NativePlaybackSnapshot> {
     PLAYER.with(|slot| {
-        if slot.borrow().is_some() {
-            let mut slot = slot.borrow_mut();
-            let player = slot.as_mut().expect("player was checked above");
-            load_source(player, &payload)?;
-            return snapshot(player);
+        let mut slot = slot.borrow_mut();
+        if let Some(index) = slot
+            .iter()
+            .position(|player| player.session_key == payload.session_key || player.session_key.is_empty())
+        {
+            load_source(&mut slot[index], &payload)?;
+            return snapshot(&mut slot[index]);
         }
         let mut player = create_surface(app, &payload)?;
         let result = snapshot(&mut player)?;
-        *slot.borrow_mut() = Some(player);
+        slot.push(player);
         Ok(result)
     })
 }
@@ -649,7 +652,8 @@ pub fn control(payload: NativeControlRequest) -> Result<NativePlaybackSnapshot> 
     PLAYER.with(|slot| {
         let mut slot = slot.borrow_mut();
         let player = slot
-            .as_mut()
+            .iter_mut()
+            .find(|player| player.session_key == payload.session_key)
             .ok_or_else(|| Error::InvalidRequest("native player is not open".into()))?;
         ensure_session(&player.session_key, &payload.session_key)?;
         match payload.action.as_str() {
@@ -707,7 +711,8 @@ pub fn layout(payload: NativeLayoutRequest) -> Result<()> {
     PLAYER.with(|slot| {
         let slot = slot.borrow();
         let player = slot
-            .as_ref()
+            .iter()
+            .find(|player| player.session_key == payload.session_key)
             .ok_or_else(|| Error::InvalidRequest("native player is not open".into()))?;
         ensure_session(&player.session_key, &payload.session_key)?;
         place_surface(&player.surface, payload.x, payload.y, payload.width, payload.height)
@@ -718,7 +723,8 @@ pub fn stats(payload: NativeSessionRequest) -> Result<NativePlaybackSnapshot> {
     PLAYER.with(|slot| {
         let mut slot = slot.borrow_mut();
         let player = slot
-            .as_mut()
+            .iter_mut()
+            .find(|player| player.session_key == payload.session_key)
             .ok_or_else(|| Error::InvalidRequest("native player is not open".into()))?;
         ensure_session(&player.session_key, &payload.session_key)?;
         snapshot(player)
@@ -728,9 +734,17 @@ pub fn stats(payload: NativeSessionRequest) -> Result<NativePlaybackSnapshot> {
 pub fn close(payload: NativeSessionRequest) -> Result<()> {
     PLAYER.with(|slot| {
         let mut slot = slot.borrow_mut();
-        if let Some(player) = slot.as_ref() {
-            ensure_session(&player.session_key, &payload.session_key)?;
-            slot.take();
+        if let Some(player) = slot
+            .iter_mut()
+            .find(|player| player.session_key == payload.session_key)
+        {
+            let _ = player.mpv.command("stop", &[]);
+            (&*player.surface.view).setHidden(true);
+            player.session_key.clear();
+            player.tracks.clear();
+            player.track_targets.clear();
+            player.tracks_dirty = true;
+            *player.error.borrow_mut() = None;
         }
         Ok(())
     })

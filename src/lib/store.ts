@@ -285,6 +285,9 @@ export const useApp = create<AppStore>((set, get) => {
     if (v === "series" && get().view !== "series") {
       set({ seriesDetail: null, seriesLoading: false });
     }
+    if (v === "multistream") {
+      set({ player: null, guideChannel: null, modal: null });
+    }
     set({ view: v, query: "", paletteOpen: false });
   },
 

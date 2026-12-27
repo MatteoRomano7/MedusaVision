@@ -3,6 +3,7 @@ import {
   CalendarClock,
   Clapperboard,
   LayoutDashboard,
+  LayoutGrid,
   MonitorPlay,
   Pencil,
   Plus,
@@ -34,6 +35,7 @@ const VIEW_CMDS: Array<{ view: View; title: string; sub: string; icon: Component
   { view: "series", title: "Serie TV", sub: "Stagioni ed episodi", icon: MonitorPlay, keys: "serie tv show stagioni episodi" },
   { view: "guide", title: "Guida EPG", sub: "Palinsesto e programmi in onda", icon: CalendarClock, keys: "guida epg palinsesto programmi orari" },
   { view: "favorites", title: "Preferiti", sub: "Canali, film e serie salvati", icon: Star, keys: "preferiti salvati stella" },
+  { view: "multistream", title: "Multistream", sub: "Fino a quattro flussi contemporanei", icon: LayoutGrid, keys: "multistream multi stream flussi finestre" },
   { view: "settings", title: "Impostazioni", sub: "Profili, sorgenti e credenziali", icon: Settings, keys: "impostazioni profili sorgenti configurazione" },
 ];
 
