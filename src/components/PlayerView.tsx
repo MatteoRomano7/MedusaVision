@@ -83,6 +83,7 @@ export function PlayerView() {
   const modal = useApp((s) => s.modal);
   const guideChannel = useApp((s) => s.guideChannel);
   const toast = useApp((s) => s.toast);
+  const resume = useApp((s) => s.resume);
 
   const isTv = isTvDevice();
   const isAndroid = isAndroidDevice();
@@ -115,6 +116,8 @@ export function PlayerView() {
   const pipRef = useRef(false);
   const prevVolRef = useRef(1);
   const timeRef = useRef(0);
+  const seekBusyRef = useRef(false);
+  const seekPendingRef = useRef<number | null>(null);
   const hideTimer = useRef<number | null>(null);
   const showControlsRef = useRef(true);
   const pokeRef = useRef<() => void>(() => {});
@@ -138,6 +141,8 @@ export function PlayerView() {
     setPlaying(false);
     setTime(0);
     timeRef.current = 0;
+    seekBusyRef.current = false;
+    seekPendingRef.current = null;
     setDuration(null);
     setBuffered(0);
     setRate(1);
@@ -151,9 +156,19 @@ export function PlayerView() {
     setMuted(false);
     prevVolRef.current = 1;
 
+    const state = useApp.getState();
+    const profileId = state.activeProfileId;
+    const item = state.player;
+    const saved = profileId && item ? state.resume.find((r) => r.id === item.id) : undefined;
+    const startAt = saved && saved.position > 5 && saved.position < saved.duration - 15 ? saved.position : null;
+    let knownDuration = 0;
+
     const refreshMeta = (c: VideoController) => {
       const dur = c.media?.durationSeconds;
-      if (typeof dur === "number" && Number.isFinite(dur) && dur > 0) setDuration(dur);
+      if (typeof dur === "number" && Number.isFinite(dur) && dur > 0) {
+        knownDuration = dur;
+        setDuration(dur);
+      }
       setAudioTracks(c.tracks.filter((t) => t.kind === "audio"));
       setSubTracks(c.tracks.filter((t) => t.kind === "subtitle"));
     };
@@ -162,9 +177,26 @@ export function PlayerView() {
       try {
         const client = createTauriVideoClient();
         const c = await client.attach(el, {
-          source: { uri: playerUrl },
+          source: { uri: playerUrl, ...(startAt != null ? { startPositionSeconds: startAt } : {}) },
           backend: "tauri",
-          backendOptions: { tauri: { engine: preferredEngine() } },
+          backendOptions: {
+            tauri: {
+              engine: preferredEngine(),
+              ...(isAndroidDevice()
+                ? {
+                    android: {
+                      buffer: {
+                        minSeconds: 10,
+                        maxSeconds: 30,
+                        playSeconds: 2,
+                        rebufferSeconds: 4,
+                        maxBytes: 24 * 1024 * 1024,
+                      },
+                    },
+                  }
+                : {}),
+            },
+          },
           controlRegions: controlsRef.current ? [controlsRef.current] : undefined,
         });
         if (cancelled) {
@@ -176,6 +208,7 @@ export function PlayerView() {
         refreshMeta(c);
 
         let lastMeta = performance.now();
+        let lastSave = 0;
         unsubs.push(
           c.on("timeupdate", (e) => {
             if (cancelled) return;
@@ -186,6 +219,10 @@ export function PlayerView() {
             if (now - lastMeta > 1000) {
               lastMeta = now;
               refreshMeta(c);
+              if (profileId && item && knownDuration > 0 && now - lastSave > 4000) {
+                lastSave = now;
+                state.recordProgress(profileId, item, e.detail.currentTime, knownDuration);
+              }
             }
           }),
         );
@@ -235,6 +272,9 @@ export function PlayerView() {
 
     return () => {
       cancelled = true;
+      if (profileId && item && knownDuration > 0 && timeRef.current > 0) {
+        state.recordProgress(profileId, item, timeRef.current, knownDuration);
+      }
       for (const u of unsubs) {
         try {
           u();
@@ -302,13 +342,28 @@ export function PlayerView() {
   const seekTo = useCallback(
     async (sec: number) => {
       if (!ctrl || duration == null || duration <= 0) return;
-      const t = Math.max(0, Math.min(duration - 0.25, sec));
+      const max = Math.max(0, duration - 0.25);
+      const t = Math.max(0, Math.min(max, Number.isFinite(sec) ? sec : 0));
       timeRef.current = t;
       setTime(t);
+      // Un seek alla volta: con il telecomando le pressioni ravvicinate si
+      // accodano e l'ultima posizione richiesta vince, evitando raffiche di
+      // seek concorrenti al player nativo.
+      seekPendingRef.current = t;
+      if (seekBusyRef.current) return;
+      seekBusyRef.current = true;
       try {
-        await ctrl.seek(t);
-      } catch (e) {
-        toast("error", errText(e));
+        while (seekPendingRef.current != null) {
+          const target = seekPendingRef.current;
+          seekPendingRef.current = null;
+          try {
+            await ctrl.seek(target);
+          } catch (e) {
+            if (target === timeRef.current) toast("error", errText(e));
+          }
+        }
+      } finally {
+        seekBusyRef.current = false;
       }
     },
     [ctrl, duration, toast],

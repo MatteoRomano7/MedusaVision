@@ -110,6 +110,25 @@ export interface PlayableItem {
   plot?: string | null;
   rating?: string | null;
   year?: string | null;
+  seriesId?: string;
+  season?: number;
+  episode?: number;
+  episodeId?: string;
+}
+
+export interface ResumeEntry {
+  id: string;
+  kind: "movie" | "episode";
+  name: string;
+  logo?: string | null;
+  position: number;
+  duration: number;
+  updatedAt: number;
+  seriesId?: string;
+  season?: number;
+  episode?: number;
+  episodeId?: string;
+  subtitle?: string;
 }
 
 export type View = "home" | "live" | "movies" | "series" | "favorites" | "guide" | "multistream" | "settings";

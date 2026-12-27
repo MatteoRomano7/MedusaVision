@@ -9,6 +9,7 @@ import {
   MonitorPlay,
   Plus,
   RefreshCw,
+  Search,
   Settings,
   Star,
   Tv,
@@ -138,6 +139,16 @@ export function Sidebar() {
 
       {/* Navigazione */}
       <nav className="mt-6 flex flex-1 flex-col gap-1 overflow-y-auto">
+        <button
+          type="button"
+          onClick={() => setPalette(true)}
+          className="group mb-2 flex w-full items-center gap-3 rounded-xl border border-gold/20 bg-gold/[.07] px-3 py-2.5 text-[13.5px] font-medium text-gold2 transition hover:bg-gold/[.14]"
+          title="Cerca canali, film e serie"
+        >
+          <Search className="h-[18px] w-[18px] shrink-0 text-gold" />
+          <span className="flex-1 text-left">Cerca</span>
+          <kbd className="rounded-md border border-gold/25 bg-black/25 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-gold/85">Ctrl K</kbd>
+        </button>
         <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-mute/60">Naviga</div>
         {NAV.map((item) => {
           const Icon = item.icon;

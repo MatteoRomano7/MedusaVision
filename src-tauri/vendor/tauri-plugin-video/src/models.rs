@@ -61,6 +61,8 @@ pub struct NativeOpenRequest {
     pub referrer: Option<String>,
     #[serde(default)]
     pub tls_ca_file: Option<String>,
+    #[serde(default)]
+    pub start_position_seconds: Option<f64>,
     pub x: f64,
     pub y: f64,
     #[serde(default)]

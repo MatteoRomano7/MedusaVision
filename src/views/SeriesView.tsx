@@ -65,10 +65,11 @@ function SeriesGrid() {
       ) : (
         <VirtualGrid
           items={filtered}
-          minColWidth={172}
+          minColWidth={120}
           aspect={1.5}
-          infoHeight={68}
-          gap={18}
+          infoHeight={58}
+          gap={12}
+          padX={16}
           resetKey={`${group ?? ""}|${query}`}
           itemKey={(s) => s.id}
           renderItem={(s, colW) => <PosterCard item={s} kind="series" colWidth={colW} />}
@@ -86,6 +87,7 @@ function SeriesDetailView() {
   const toast = useApp((s) => s.toast);
   const isFav = useApp((s) => s.favorites.series.includes(detail.seriesId));
   const toggleFavorite = useApp((s) => s.toggleFavorite);
+  const resume = useApp((s) => s.resume);
 
   const seasons = useMemo(
     () => [...detail.seasons].sort((a, b) => a.season - b.season),
@@ -115,16 +117,21 @@ function SeriesDetailView() {
       toast("info", "Stream non disponibile per questo episodio.");
       return;
     }
+    const seasonNumber = season?.season ?? ep.season;
     openPlayer({
-      id: `${detail.seriesId}-s${season?.season ?? ep.season}-e${ep.episode}`,
+      id: `${detail.seriesId}-s${seasonNumber}-e${ep.episode}`,
       name: detail.name,
       group: "Serie TV",
       logo: detail.logo,
       url: ep.url,
       kind: "episode",
       streamId: ep.streamId,
-      subtitle: `Stagione ${season?.season ?? ep.season} · Episodio ${ep.episode}${ep.title ? ` — ${ep.title}` : ""}`,
+      subtitle: `Stagione ${seasonNumber} · Episodio ${ep.episode}${ep.title ? ` — ${ep.title}` : ""}`,
       plot: ep.plot || detail.plot,
+      seriesId: detail.seriesId,
+      season: seasonNumber,
+      episode: ep.episode,
+      episodeId: ep.id,
     });
   };
 
@@ -206,13 +213,17 @@ function SeriesDetailView() {
                   Nessun episodio disponibile per questa stagione.
                 </div>
               ) : (
-                episodes.map((ep, index) => (
+                episodes.map((ep, index) => {
+                  const playId = `${detail.seriesId}-s${season?.season ?? ep.season}-e${ep.episode}`;
+                  const saved = resume.find((r) => r.id === playId);
+                  const pct = saved ? Math.min(100, Math.max(0, (saved.position / saved.duration) * 100)) : 0;
+                  return (
                   <button
                     key={ep.id}
                     type="button"
                     data-dpad-autofocus={index === 0 ? "" : undefined}
                     onClick={() => play(ep)}
-                    className="group flex w-full items-center gap-4 rounded-2xl border border-white/[.06] bg-panel/50 px-4 py-3.5 text-left transition-all duration-200 hover:border-gold/30 hover:bg-panel2/90"
+                    className="group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl border border-white/[.06] bg-panel/50 px-4 py-3.5 text-left transition-all duration-200 hover:border-gold/30 hover:bg-panel2/90"
                   >
                     <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/[.07] bg-gradient-to-br from-white/[.07] to-transparent text-[15px] font-bold tabular-nums text-gold2 transition group-hover:border-gold/35 group-hover:from-gold/[.16]">
                       {ep.episode}
@@ -224,6 +235,11 @@ function SeriesDetailView() {
                       {ep.plot && (
                         <span className="mt-0.5 line-clamp-1 block text-[12px] text-mute">{ep.plot}</span>
                       )}
+                      {saved && (
+                        <span className="mt-1 block text-[11px] font-medium text-gold2">
+                          Riprendi da {Math.floor(saved.position / 60)}:{String(Math.floor(saved.position % 60)).padStart(2, "0")}
+                        </span>
+                      )}
                     </span>
                     {ep.duration && (
                       <span className="hidden shrink-0 items-center gap-1.5 text-[11.5px] text-mute/70 sm:flex">
@@ -233,8 +249,14 @@ function SeriesDetailView() {
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[.05] text-white/80 transition group-hover:border-gold/50 group-hover:bg-gold group-hover:text-ink">
                       <Play className="ml-0.5 h-4 w-4 fill-current" />
                     </span>
+                    {saved && (
+                      <span className="absolute inset-x-0 bottom-0 h-[3px] bg-white/[.06]">
+                        <span className="block h-full bg-gold" style={{ width: `${pct}%` }} />
+                      </span>
+                    )}
                   </button>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

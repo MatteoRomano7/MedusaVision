@@ -1,6 +1,6 @@
 # ROMMAT TV
 
-Player IPTV per **Linux**, **macOS** e **Fire TV / Android TV** con interfaccia scura e dettagli oro: playlist **M3U**, portali **Xtream Codes**, guida **EPG** (XMLTV e Xtream), **preferiti**, cronologia e player video **integrato nella stessa finestra**, con **mini player PiP** sempre in primo piano sul desktop, **multistream fino a 4 canali** affiancati e controllo aggiornamenti dalle release GitHub.
+Player IPTV per **Linux**, **macOS** e **Fire TV / Android TV** con interfaccia scura e dettagli oro: playlist **M3U**, portali **Xtream Codes**, guida **EPG** (XMLTV e Xtream), **preferiti**, cronologia, **ripresa della visione** e player video **integrato nella stessa finestra**, con **mini player PiP** sempre in primo piano sul desktop, **multistream fino a 4 canali** affiancati e controllo aggiornamenti dalle release GitHub.
 
 > Usa ROMMAT TV solo con abbonamenti e sorgenti che hai il diritto di riprodurre.
 
@@ -57,7 +57,7 @@ L'APK è **universale** (`arm64-v8a` + `armeabi-v7a`) e si installa anche sul Fi
 Per installare da computer con ADB:
 
 ```bash
-adb install -r ROMMAT-TV-v0.2.0-android-universal.apk
+adb install -r ROMMAT-TV-v0.3.0-android-universal.apk
 ```
 
 ### Build Android
@@ -92,6 +92,8 @@ Nel player sono disponibili anche velocità di riproduzione, tracce audio e sott
 - **Sincronizzazione**: M3U con estensione del flusso, Xtream con categorie live/VOD/serie e dettagli episodi (`get_series_info`).
 - **EPG**: Xtream `get_short_epg` (in onda) e `get_simple_data_table` (giorno); M3U da XMLTV scaricato e messo in cache 12 ore (max 120 MB). Programma in onda, prossimo e barra di avanzamento.
 - **Preferiti**: stella su canali, film e serie, con viste dedicate e filtro di ricerca.
+- **Continua a guardare**: film ed episodi ripartono da dove erano rimasti; la riga in Home mostra la barra di avanzamento e sparisce a fine visione.
+- **Tasto Cerca in barra laterale**: apre la tavolozza comandi anche dal telecomando, riportando il fuoco sulla voce a chiusura.
 - **Player integrato**: stream live e VOD nella stessa finestra, con pannello laterale “In onda”, controlli in sovrimpressione e auto-hide.
 - **Multistream**: fino a 4 flussi contemporanei in griglia (1, 2 o 4 riquadri), con URL diretto o risoluzione del flusso, pausa, muto e chiusura indipendenti per riquadro.
 - **Aggiornamenti**: verifica della release più recente su GitHub senza autenticazione, download del pacchetto adatto a Linux x86_64 o macOS arm64 nella cartella Download (su Android TV viene indicato l'APK e si apre la pagina release nel browser) e link alla pagina della release.
@@ -100,11 +102,11 @@ Nel player sono disponibili anche velocità di riproduzione, tracce audio e sott
 
 ## Release
 
-Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/rommat-tv/releases/latest) (versione corrente `v0.2.0`):
+Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/rommat-tv/releases/latest) (versione corrente `v0.3.0`):
 
-- **macOS Apple Silicon**: `ROMMAT-TV-v0.2.0-macOS-arm64.zip` contiene `ROMMAT TV.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
-- **Linux x86_64 (CachyOS/Arch)**: `ROMMAT-TV-v0.2.0-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./rommat-tv`.
-- **Fire TV / Android TV**: `ROMMAT-TV-v0.2.0-android-universal.apk` (universale `arm64-v8a` + `armeabi-v7a`, Android 7+). Firmato con chiave release; installazione tramite Downloader, File manager o `adb install -r`.
+- **macOS Apple Silicon**: `ROMMAT-TV-v0.3.0-macOS-arm64.zip` contiene `ROMMAT TV.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
+- **Linux x86_64 (CachyOS/Arch)**: `ROMMAT-TV-v0.3.0-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./rommat-tv`.
+- **Fire TV / Android TV**: `ROMMAT-TV-v0.3.0-android-universal.apk` (universale `arm64-v8a` + `armeabi-v7a`, Android 7+). Firmato con chiave release; installazione tramite Downloader, File manager o `adb install -r`.
 
 ## Struttura
 

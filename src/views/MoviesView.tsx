@@ -47,10 +47,11 @@ export function MoviesView() {
       ) : (
         <VirtualGrid
           items={filtered}
-          minColWidth={172}
+          minColWidth={120}
           aspect={1.5}
-          infoHeight={68}
-          gap={18}
+          infoHeight={58}
+          gap={12}
+          padX={16}
           resetKey={`${group ?? ""}|${query}`}
           itemKey={(m) => m.id}
           renderItem={(m, colW) => <PosterCard item={m} kind="movie" colWidth={colW} />}

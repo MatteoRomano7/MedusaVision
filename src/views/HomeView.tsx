@@ -2,8 +2,9 @@ import { useMemo } from "react";
 import { CalendarClock, Clapperboard, History, MonitorPlay, Play, Sparkles, Star, Tv } from "lucide-react";
 import { ChannelCard, PosterCard } from "../components/Cards";
 import { EmptyState, GhostButton, PrimaryButton } from "../components/Bits";
+import { Art } from "../components/Art";
 import { useApp } from "../lib/store";
-import { cx, fmtDate } from "../lib/format";
+import { cx, fmtDate, fmtDuration } from "../lib/format";
 import type { ReactNode } from "react";
 
 function ScrollRow({
@@ -63,6 +64,9 @@ export function HomeView() {
   const profile = useApp((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? null);
   const favorites = useApp((s) => s.favorites);
   const recents = useApp((s) => s.recents);
+  const resume = useApp((s) => s.resume);
+  const resumeOpening = useApp((s) => s.resumeOpening);
+  const playResume = useApp((s) => s.playResume);
   const syncing = useApp((s) => s.syncing);
   const syncProfile = useApp((s) => s.syncProfile);
   const setView = useApp((s) => s.setView);
@@ -196,6 +200,47 @@ export function HomeView() {
           </div>
         </div>
       </div>
+
+      {resume.length > 0 && (
+        <ScrollRow title="Continua a guardare" icon={History} hint="riprendi da dove eri rimasto">
+          {resume.map((entry) => {
+            const pct = Math.min(100, Math.max(0, (entry.position / entry.duration) * 100));
+            const left = fmtDuration(entry.duration - entry.position);
+            const busy = resumeOpening === entry.id;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                disabled={busy}
+                onClick={() => void playResume(entry)}
+                title={`Riprendi ${entry.name}`}
+                className={cx(
+                  "group w-[168px] shrink-0 text-left transition disabled:opacity-60",
+                )}
+              >
+                <span className="relative block aspect-[2/3] w-full overflow-hidden rounded-2xl border border-white/[.06] bg-panel shadow-[0_10px_28px_-16px_rgba(0,0,0,0.8)] transition-all duration-300 group-hover:-translate-y-0.5 group-hover:border-gold/30 group-hover:shadow-[0_16px_36px_-14px_rgba(0,0,0,0.85)]">
+                  <Art src={entry.logo} name={entry.name} seed={entry.id} fit="cover" textClass="text-[26px]" />
+                  <span className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                    <span className="grid h-11 w-11 place-items-center rounded-full bg-gold text-ink shadow-[0_8px_24px_rgba(246,193,119,0.45)]">
+                      <Play className="ml-0.5 h-5 w-5 fill-ink" />
+                    </span>
+                  </span>
+                  <span className="absolute inset-x-2.5 bottom-2.5 h-1 overflow-hidden rounded-full bg-white/25">
+                    <span className="block h-full rounded-full bg-gold" style={{ width: `${pct}%` }} />
+                  </span>
+                </span>
+                <span className="mt-2 line-clamp-1 block text-[13px] font-semibold tracking-tight text-white transition group-hover:text-gold2">
+                  {entry.name}
+                </span>
+                <span className="mt-0.5 block truncate text-[11px] text-mute/80">
+                  {busy ? "Apro l'episodio…" : `${entry.kind === "episode" && entry.subtitle ? `${entry.subtitle} · ` : ""}${left} rimasti`}
+                </span>
+              </button>
+            );
+          })}
+        </ScrollRow>
+      )}
 
       {recentChannels.length > 0 && (
         <ScrollRow title="Ultimi canali" icon={History} hint="ripresa rapida">

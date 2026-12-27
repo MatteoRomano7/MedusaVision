@@ -1568,9 +1568,17 @@ mod linux_mpv {
             .mpv
             .set_property("pause", !payload.autoplay)
             .map_err(mpv_error)?;
+        let start = payload
+            .start_position_seconds
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .map(|value| format!("start={value:.3}"));
+        let load_args: Vec<&str> = match start.as_deref() {
+            Some(option) => vec![payload.uri.as_str(), "replace", "-1", option],
+            None => vec![payload.uri.as_str(), "replace"],
+        };
         player
             .mpv
-            .command("loadfile", &[&payload.uri, "replace"])
+            .command("loadfile", &load_args)
             .map_err(mpv_error)?;
         super::linux_surface::place_widget(
             &player.widget,

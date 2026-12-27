@@ -83,13 +83,23 @@ export function CommandPalette() {
   const [idx, setIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    const active = document.activeElement;
+    openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
     setQ("");
     setIdx(0);
     const t = window.setTimeout(() => inputRef.current?.focus(), 40);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener?.isConnected) {
+        requestAnimationFrame(() => opener.focus({ preventScroll: true }));
+      }
+    };
   }, [open]);
 
   // Comandi statici: navigazione, azioni e profili.

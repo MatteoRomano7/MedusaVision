@@ -10,6 +10,7 @@ import type {
   Playlist,
   Profile,
   ProfileInput,
+  ResumeEntry,
   SeriesDetail,
   Toast,
   View,
@@ -41,6 +42,8 @@ interface AppStore {
   syncing: boolean;
   toasts: Toast[];
   recents: string[];
+  resume: ResumeEntry[];
+  resumeOpening: string | null;
   guideChannel: Channel | null;
   epgNow: Record<string, EpgProgram[]>;
   epgNowFetched: Record<string, number>;
@@ -62,6 +65,8 @@ interface AppStore {
   openPlayer: (item: PlayableItem) => void;
   playChannel: (ch: { id: string; name: string; group: string; logo?: string | null; url: string; streamId?: string | null; tvgId?: string | null }) => void;
   playMovie: (m: VodItem) => void;
+  playResume: (entry: ResumeEntry) => Promise<void>;
+  recordProgress: (profileId: string, item: PlayableItem, position: number, duration: number) => void;
   closePlayer: () => void;
   toggleFavorite: (kind: FavKind, id: string) => Promise<void>;
   openSeries: (item: VodItem) => Promise<void>;
@@ -132,6 +137,8 @@ export const useApp = create<AppStore>((set, get) => {
   syncing: false,
   toasts: [],
   recents: [],
+  resume: [],
+  resumeOpening: null,
   guideChannel: null,
   epgNow: {},
   epgNowFetched: {},
@@ -181,6 +188,8 @@ export const useApp = create<AppStore>((set, get) => {
       epgDayStatus: {},
       epgDayError: {},
       recents: lsGet<string[]>(`rommat:recents:${id}`, []),
+      resume: loadResume(id),
+      resumeOpening: null,
       playlist: null,
       favorites: emptyFav(),
     });
@@ -242,6 +251,8 @@ export const useApp = create<AppStore>((set, get) => {
             epgDayError: {},
             epgNowError: {},
             recents: [],
+            resume: [],
+            resumeOpening: null,
           });
         }
       }
@@ -337,7 +348,85 @@ export const useApp = create<AppStore>((set, get) => {
     });
   },
 
-  closePlayer: () => set({ player: null }),
+  playResume: async (entry) => {
+    const pid = get().activeProfileId;
+    if (!pid) return;
+    if (get().resumeOpening) return;
+    if (entry.kind === "movie") {
+      const movie = get().playlist?.movies.find((m) => m.id === entry.id);
+      if (!movie) {
+        get().toast("info", "Film non più disponibile nel catalogo. Sincronizza il profilo e riprova.");
+        return;
+      }
+      get().playMovie(movie);
+      return;
+    }
+    if (!entry.seriesId || entry.season == null || entry.episode == null) return;
+    set({ resumeOpening: entry.id });
+    try {
+      const detail = await api.getSeriesInfo(pid, entry.seriesId, entry.name);
+      if (get().activeProfileId !== pid) return;
+      const season = detail.seasons.find((s) => s.season === entry.season);
+      const episodes = season?.episodes ?? [];
+      const ep = episodes.find((e) => e.episode === entry.episode) ?? episodes.find((e) => e.id === entry.episodeId);
+      if (!ep || !ep.url) {
+        get().toast("info", "Episodio non più disponibile nel catalogo.");
+        return;
+      }
+      const seasonNumber = season?.season ?? ep.season;
+      get().openPlayer({
+        id: entry.id,
+        name: entry.name,
+        group: "Serie TV",
+        logo: detail.logo ?? entry.logo,
+        url: ep.url,
+        kind: "episode",
+        streamId: ep.streamId,
+        subtitle: `Stagione ${seasonNumber} · Episodio ${ep.episode}${ep.title ? ` — ${ep.title}` : ""}`,
+        plot: ep.plot || detail.plot,
+        seriesId: detail.seriesId,
+        season: seasonNumber,
+        episode: ep.episode,
+        episodeId: ep.id,
+      });
+    } catch (e) {
+      if (get().activeProfileId === pid) get().toast("error", errText(e));
+    } finally {
+      if (get().resumeOpening === entry.id) set({ resumeOpening: null });
+    }
+  },
+
+  recordProgress: (profileId, item, position, duration) => {
+    if (item.kind !== "movie" && item.kind !== "episode") return;
+    if (!Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0) return;
+    const pos = Math.max(0, Math.min(position, duration));
+    const current = get().activeProfileId === profileId ? get().resume : loadResume(profileId);
+    const rest = current.filter((r) => r.id !== item.id);
+    const finished = pos < 5 || pos >= duration - 15;
+    let next = rest;
+    if (!finished) {
+      if (item.kind === "episode" && (!item.seriesId || item.season == null || item.episode == null)) return;
+      const entry: ResumeEntry = {
+        id: item.id,
+        kind: item.kind,
+        name: item.name,
+        logo: item.logo,
+        position: pos,
+        duration,
+        updatedAt: Date.now(),
+        seriesId: item.seriesId,
+        season: item.season,
+        episode: item.episode,
+        episodeId: item.episodeId,
+        subtitle: item.subtitle,
+      };
+      next = [entry, ...rest].slice(0, 24);
+    }
+    lsSet(`rommat:resume:${profileId}`, next);
+    if (get().activeProfileId === profileId) set({ resume: next });
+  },
+
+  closePlayer: () => set({ player: null, resumeOpening: null }),
 
   toggleFavorite: async (kind, id) => {
     const pid = get().activeProfileId;
@@ -444,4 +533,26 @@ function normalizeFav(f: Favorites | null | undefined): Favorites {
     movies: f?.movies ?? [],
     series: f?.series ?? [],
   };
+}
+
+function loadResume(profileId: string): ResumeEntry[] {
+  const raw = lsGet<ResumeEntry[]>(`rommat:resume:${profileId}`, []);
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (e) =>
+        e &&
+        (e.kind === "movie" || e.kind === "episode") &&
+        typeof e.id === "string" &&
+        typeof e.name === "string" &&
+        typeof e.position === "number" &&
+        Number.isFinite(e.position) &&
+        typeof e.duration === "number" &&
+        Number.isFinite(e.duration) &&
+        e.duration > 0 &&
+        e.position > 0 &&
+        e.position < e.duration - 5,
+    )
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    .slice(0, 24);
 }
