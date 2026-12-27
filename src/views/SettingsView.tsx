@@ -254,6 +254,9 @@ export function SettingsView() {
               <li className="flex items-center gap-2">
                 <Kbd>Spazio</Kbd> mette in pausa o riprende il canale nel player (quando il focus non è in un campo di testo).
               </li>
+              <li className="flex items-center gap-2">
+                <Kbd>←</Kbd> <Kbd>→</Kbd> spostano indietro o avanti di 15 secondi i contenuti on demand.
+              </li>
             </ul>
           </div>
         </section>

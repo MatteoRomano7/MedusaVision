@@ -1,25 +1,37 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import {
   AlertTriangle,
   ArrowLeft,
   Crop,
+  GripHorizontal,
   Maximize,
   Minimize,
   MoveHorizontal,
   Pause,
+  PictureInPicture2,
   Play,
   Radio,
+  RotateCw,
   RotateCcw,
   Scan,
   SlidersHorizontal,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import { createTauriVideoClient } from "@get-air/video-tauri";
 import type { MediaTrack, TrackKind, VideoController, VideoFitMode } from "@get-air/video";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useApp } from "../lib/store";
-import { errText } from "../lib/api";
+import { api, errText } from "../lib/api";
 import { cx } from "../lib/format";
 import type { Channel } from "../lib/types";
 import { Art } from "./Art";
@@ -27,6 +39,22 @@ import { EpgSchedule } from "./EpgSchedule";
 import { NowOnAir } from "../views/GuideView";
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+const SKIP_SECONDS = 15;
+type PipResizeDirection = "NorthWest" | "NorthEast" | "SouthWest" | "SouthEast";
+
+const PIP_RESIZE_HANDLES: ReadonlyArray<{
+  direction: PipResizeDirection;
+  className: string;
+  mark: string;
+  cursor: string;
+  label: string;
+}> = [
+  { direction: "NorthWest", className: "left-0 top-0 h-5 w-5", mark: "left-1 top-1 rounded-tl-[3px] border-l-2 border-t-2", cursor: "nwse-resize", label: "Ridimensiona in alto a sinistra" },
+  { direction: "NorthEast", className: "right-0 top-0 h-5 w-5", mark: "right-1 top-1 rounded-tr-[3px] border-r-2 border-t-2", cursor: "nesw-resize", label: "Ridimensiona in alto a destra" },
+  { direction: "SouthWest", className: "bottom-0 left-0 h-5 w-5", mark: "left-1 bottom-1 rounded-bl-[3px] border-l-2 border-b-2", cursor: "nesw-resize", label: "Ridimensiona in basso a sinistra" },
+  { direction: "SouthEast", className: "bottom-0 right-0 h-5 w-5", mark: "right-1 bottom-1 rounded-br-[3px] border-r-2 border-b-2", cursor: "nwse-resize", label: "Ridimensiona in basso a destra" },
+];
+
 const FITS: ReadonlyArray<{ mode: VideoFitMode; label: string }> = [
   { mode: "fit", label: "Adatta" },
   { mode: "cover", label: "Riempi" },
@@ -77,9 +105,12 @@ export function PlayerView() {
   const [tracksOpen, setTracksOpen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [isFs, setIsFs] = useState(false);
+  const [isPip, setIsPip] = useState(false);
 
   const fsRef = useRef(false);
+  const pipRef = useRef(false);
   const prevVolRef = useRef(1);
+  const timeRef = useRef(0);
   const hideTimer = useRef<number | null>(null);
 
   const playerId = player?.id;
@@ -99,6 +130,7 @@ export function PlayerView() {
     setError(null);
     setPlaying(false);
     setTime(0);
+    timeRef.current = 0;
     setDuration(null);
     setBuffered(0);
     setRate(1);
@@ -107,6 +139,7 @@ export function PlayerView() {
     setSubTracks([]);
     setTracksOpen(false);
     setShowControls(true);
+    setIsPip(false);
     setVolumeLevel(1);
     setMuted(false);
     prevVolRef.current = 1;
@@ -139,6 +172,7 @@ export function PlayerView() {
         unsubs.push(
           c.on("timeupdate", (e) => {
             if (cancelled) return;
+            timeRef.current = e.detail.currentTime;
             setTime(e.detail.currentTime);
             setWaiting(false);
             const now = performance.now();
@@ -219,12 +253,16 @@ export function PlayerView() {
     };
   }, [player]);
 
-  // Se il player viene chiuso mentre siamo a schermo intero, ripristina la finestra.
+  // Se il player viene chiuso mentre siamo a schermo intero o in PiP, ripristina la finestra.
   useEffect(() => {
     return () => {
       if (fsRef.current) {
         fsRef.current = false;
         void getCurrentWindow().setFullscreen(false).catch(() => {});
+      }
+      if (pipRef.current) {
+        pipRef.current = false;
+        void api.pipExit().catch(() => {});
       }
     };
   }, [playerId]);
@@ -258,6 +296,7 @@ export function PlayerView() {
     async (sec: number) => {
       if (!ctrl || duration == null || duration <= 0) return;
       const t = Math.max(0, Math.min(duration - 0.25, sec));
+      timeRef.current = t;
       setTime(t);
       try {
         await ctrl.seek(t);
@@ -266,6 +305,14 @@ export function PlayerView() {
       }
     },
     [ctrl, duration, toast],
+  );
+
+  const seekBy = useCallback(
+    (delta: number) => {
+      if (!ctrl || duration == null || duration <= 0) return;
+      void seekTo(timeRef.current + delta);
+    },
+    [ctrl, duration, seekTo],
   );
 
   const applyVolume = useCallback(
@@ -356,13 +403,90 @@ export function PlayerView() {
     }
   }, [ctrl, toast]);
 
+  const togglePip = useCallback(async () => {
+    if (pipRef.current) {
+      try {
+        await api.pipExit();
+        pipRef.current = false;
+        setIsPip(false);
+        setTracksOpen(false);
+        setShowControls(true);
+        window.setTimeout(() => ctrl?.refreshLayout(), 60);
+        window.setTimeout(() => ctrl?.refreshLayout(), 240);
+      } catch (e) {
+        toast("error", errText(e));
+      }
+      return;
+    }
+    try {
+      if (fsRef.current) {
+        await getCurrentWindow().setFullscreen(false);
+        fsRef.current = false;
+        setIsFs(false);
+        await new Promise((resolve) => window.setTimeout(resolve, 180));
+      }
+      await api.pipEnter();
+      pipRef.current = true;
+      setIsPip(true);
+      setTracksOpen(false);
+      setShowControls(true);
+      window.setTimeout(() => ctrl?.refreshLayout(), 60);
+      window.setTimeout(() => ctrl?.refreshLayout(), 240);
+    } catch (e) {
+      toast("error", errText(e));
+    }
+  }, [ctrl, toast]);
+
+  const closeFromPip = useCallback(() => {
+    const wasPip = pipRef.current;
+    pipRef.current = false;
+    void (async () => {
+      if (wasPip) {
+        try {
+          await api.pipExit();
+        } catch {
+          /* la finestra viene comunque ripristinata alla riapertura */
+        }
+      }
+      setIsPip(false);
+      closePlayer();
+    })();
+  }, [closePlayer]);
+
+  const startPipDrag = useCallback(
+    (e: ReactMouseEvent<HTMLElement>) => {
+      if (!pipRef.current || e.button !== 0) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("button, input, select, a, textarea")) return;
+      e.preventDefault();
+      void getCurrentWindow().startDragging().catch((err) => toast("error", errText(err)));
+    },
+    [toast],
+  );
+
+  const startPipResize = useCallback(
+    (direction: PipResizeDirection, e: ReactMouseEvent<HTMLElement>) => {
+      if (!pipRef.current || e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void getCurrentWindow()
+        .startResizeDragging(direction)
+        .catch((err) => toast("error", errText(err)));
+    },
+    [toast],
+  );
+
   // I tasti funzione delegano alle callback aggiornate senza ri-registrare i listener.
   const togglePlayRef = useRef(togglePlay);
   const toggleFsRef = useRef(toggleFullscreen);
+  const togglePipRef = useRef(togglePip);
   const toggleMuteRef = useRef(toggleMute);
+  const seekByRef = useRef(seekBy);
   togglePlayRef.current = togglePlay;
   toggleFsRef.current = toggleFullscreen;
+  togglePipRef.current = togglePip;
   toggleMuteRef.current = toggleMute;
+  seekByRef.current = seekBy;
 
   useEffect(() => {
     if (!player) return;
@@ -375,6 +499,7 @@ export function PlayerView() {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (fsRef.current) void toggleFsRef.current();
+        else if (pipRef.current) void togglePipRef.current();
         else closePlayer();
         return;
       }
@@ -385,10 +510,19 @@ export function PlayerView() {
         void togglePlayRef.current();
       } else if (e.key === "f" || e.key === "F") {
         e.preventDefault();
-        void toggleFsRef.current();
+        if (!pipRef.current) void toggleFsRef.current();
+      } else if (e.key === "p" || e.key === "P") {
+        e.preventDefault();
+        void togglePipRef.current();
       } else if (e.key === "m" || e.key === "M") {
         e.preventDefault();
         toggleMuteRef.current();
+      } else if (e.key === "ArrowLeft" || e.code === "ArrowLeft") {
+        e.preventDefault();
+        seekByRef.current(-SKIP_SECONDS);
+      } else if (e.key === "ArrowRight" || e.code === "ArrowRight") {
+        e.preventDefault();
+        seekByRef.current(SKIP_SECONDS);
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -432,14 +566,19 @@ export function PlayerView() {
   const anySubSelected = subTracks.some((t) => t.selected);
 
   return (
-    <div className="fixed inset-0 z-[50] flex flex-col bg-[#07070c] text-white">
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+    <div className={cx("fixed inset-0 z-[50] flex flex-col text-white", isPip ? "bg-black" : "bg-[#07070c]")}>
+      <div className={cx("min-h-0 flex-1", !isPip && "flex flex-col lg:flex-row")}>
         {/* Area video */}
         <section
           ref={stageRef}
           onMouseMove={poke}
           onTouchStart={poke}
-          className={cx("relative min-h-[46vh] flex-1 overflow-hidden bg-black lg:min-h-0", !showControls && playing && "cursor-none")}
+          onMouseDown={startPipDrag}
+          className={cx(
+            "relative overflow-hidden bg-black",
+            isPip ? "h-full w-full" : "min-h-[46vh] flex-1 lg:min-h-0",
+            !showControls && playing && "cursor-none",
+          )}
         >
           <video ref={videoRef} className="absolute inset-0 h-full w-full bg-black object-contain" playsInline />
 
@@ -451,6 +590,153 @@ export function PlayerView() {
               showControls || !playing ? "opacity-100" : "pointer-events-none opacity-0",
             )}
           >
+            {isPip && (
+              <div className="pointer-events-none absolute inset-0 z-[3] flex flex-col justify-between">
+                {/* Barra PiP: trascina la finestra trascinando il riquadro */}
+                <div className="pointer-events-auto flex items-center gap-1.5 bg-gradient-to-b from-black/85 via-black/45 to-transparent px-2.5 pb-7 pt-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 text-white/90">
+                    <GripHorizontal className="h-4 w-4 shrink-0 text-white/55" />
+                    <span className="truncate text-[11.5px] font-bold tracking-tight drop-shadow">{player.name}</span>
+                    {isLive && (
+                      <span className="ml-0.5 flex shrink-0 items-center gap-1 rounded-full border border-red-400/30 bg-red-500/15 px-1.5 py-0.5 text-[8.5px] font-bold uppercase tracking-[0.12em] text-red-200">
+                        <span className="h-1 w-1 animate-pulse rounded-full bg-red-400" /> Live
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void togglePip()}
+                    title="Torna al player (P)"
+                    aria-label="Torna al player"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/10 bg-black/40 text-white/85 backdrop-blur transition hover:bg-white/15 hover:text-white"
+                  >
+                    <PictureInPicture2 className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeFromPip}
+                    title="Chiudi player"
+                    aria-label="Chiudi player"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/10 bg-black/40 text-white/85 backdrop-blur transition hover:bg-red-500/30 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* Stato PiP: errore, apertura/buffering, pausa */}
+                {error ? (
+                  <div className="pointer-events-auto absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/75 px-5 text-center backdrop-blur-sm">
+                    <div className="grid h-9 w-9 place-items-center rounded-xl border border-red-400/25 bg-red-400/10 text-red-300">
+                      <AlertTriangle className="h-4 w-4" />
+                    </div>
+                    <div className="text-[12.5px] font-bold text-white">Impossibile riprodurre lo stream</div>
+                    <p className="line-clamp-2 max-w-[360px] break-words text-[10.5px] leading-snug text-mute">{error}</p>
+                    <div className="mt-1 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setReloadKey((k) => k + 1)}
+                        className="btn-gold inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[11.5px] font-semibold"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Riprova
+                      </button>
+                      <button
+                        type="button"
+                        onClick={closeFromPip}
+                        className="rounded-lg border border-white/10 bg-white/[.06] px-3 py-2 text-[11.5px] font-medium text-white/85 transition hover:bg-white/[.12]"
+                      >
+                        Chiudi
+                      </button>
+                    </div>
+                  </div>
+                ) : busy ? (
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/35">
+                    <span className="h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-gold" />
+                    <span className="text-[10.5px] font-medium text-white/75">
+                      {attaching ? "Apro lo stream…" : "In buffering…"}
+                    </span>
+                  </div>
+                ) : !playing ? (
+                  <button
+                    type="button"
+                    onClick={() => void togglePlay()}
+                    title="Riprendi (Spazio)"
+                    aria-label="Riprendi riproduzione"
+                    className="pointer-events-auto absolute left-1/2 top-1/2 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-gold/40 bg-black/55 text-gold shadow-[0_8px_28px_rgba(0,0,0,0.6)] backdrop-blur-md transition hover:scale-105 hover:bg-black/70"
+                  >
+                    <Play className="ml-0.5 h-5 w-5 fill-current" />
+                  </button>
+                ) : null}
+
+                {/* Comandi PiP compatti */}
+                <div className="pointer-events-auto bg-gradient-to-t from-black/90 via-black/55 to-transparent px-2.5 pb-2 pt-9">
+                  {!isLive && hasDuration && (
+                    <input
+                      type="range"
+                      min={0}
+                      max={duration ?? 0}
+                      step={0.5}
+                      value={Math.min(time, duration ?? 0)}
+                      onChange={(e) => void seekTo(Number(e.target.value))}
+                      style={fitPct(pct)}
+                      aria-label="Posizione di riproduzione"
+                      className="rommat-range mb-1.5 w-full"
+                    />
+                  )}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void togglePlay()}
+                      disabled={busy}
+                      title={playing ? "Pausa (Spazio)" : "Riprendi (Spazio)"}
+                      aria-label={playing ? "Pausa" : "Riprendi"}
+                      className="btn-gold grid h-8 w-8 shrink-0 place-items-center rounded-full transition hover:scale-[1.04] disabled:cursor-not-allowed"
+                    >
+                      {playing ? <Pause className="h-3.5 w-3.5 fill-ink" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-ink" />}
+                    </button>
+                    {hasDuration && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => seekBy(-SKIP_SECONDS)}
+                          title={`Indietro di ${SKIP_SECONDS} secondi (←)`}
+                          aria-label={`Indietro di ${SKIP_SECONDS} secondi`}
+                          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[.06] text-white/85 transition hover:bg-white/[.14] hover:text-white"
+                        >
+                          <RotateCcw className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => seekBy(SKIP_SECONDS)}
+                          title={`Avanti di ${SKIP_SECONDS} secondi (→)`}
+                          aria-label={`Avanti di ${SKIP_SECONDS} secondi`}
+                          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[.06] text-white/85 transition hover:bg-white/[.14] hover:text-white"
+                        >
+                          <RotateCw className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={toggleMute}
+                      title={muted || volumeLevel === 0 ? "Attiva audio (M)" : "Muta (M)"}
+                      aria-label={muted || volumeLevel === 0 ? "Attiva audio" : "Muta"}
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[.06] text-white/85 transition hover:bg-white/[.14] hover:text-white"
+                    >
+                      {muted || volumeLevel === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                    </button>
+                    <span className="min-w-0 flex-1 truncate text-[10.5px] font-medium tabular-nums text-white/75">
+                      {isLive
+                        ? "Diretta TV · trascina per spostare"
+                        : hasDuration
+                          ? `${fmtMedia(time)} / ${fmtMedia(duration ?? 0)}`
+                          : "Trascina per spostare"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className={isPip ? "hidden" : "contents"}>
             {/* Barra superiore */}
             <div className="pointer-events-auto flex items-start gap-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent px-4 pb-10 pt-4">
               <button
@@ -560,6 +846,29 @@ export function PlayerView() {
                     {playing ? <Pause className="h-5 w-5 fill-ink" /> : <Play className="ml-0.5 h-5 w-5 fill-ink" />}
                   </button>
 
+                  {hasDuration && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => seekBy(-SKIP_SECONDS)}
+                        title={`Indietro di ${SKIP_SECONDS} secondi (←)`}
+                        aria-label={`Indietro di ${SKIP_SECONDS} secondi`}
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[.08] bg-white/[.05] text-white/85 transition hover:bg-white/[.12] hover:text-white"
+                      >
+                        <RotateCcw className="h-[18px] w-[18px]" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => seekBy(SKIP_SECONDS)}
+                        title={`Avanti di ${SKIP_SECONDS} secondi (→)`}
+                        aria-label={`Avanti di ${SKIP_SECONDS} secondi`}
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[.08] bg-white/[.05] text-white/85 transition hover:bg-white/[.12] hover:text-white"
+                      >
+                        <RotateCw className="h-[18px] w-[18px]" />
+                      </button>
+                    </div>
+                  )}
+
                   {isLive && (
                     <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[.06] px-2.5 py-1.5 text-[11px] font-semibold text-white/85">
                       <Radio className="h-3.5 w-3.5 text-red-300" /> Diretta TV
@@ -642,6 +951,16 @@ export function PlayerView() {
 
                     <button
                       type="button"
+                      onClick={() => void togglePip()}
+                      title="Picture-in-picture (P)"
+                      aria-label="Picture-in-picture"
+                      className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[.08] bg-white/[.05] text-white/85 transition hover:bg-white/[.12] hover:text-white"
+                    >
+                      <PictureInPicture2 className="h-[18px] w-[18px]" />
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => void toggleFullscreen()}
                       title={isFs ? "Esci da schermo intero (F)" : "Schermo intero (F)"}
                       aria-label={isFs ? "Esci da schermo intero" : "Schermo intero"}
@@ -710,11 +1029,29 @@ export function PlayerView() {
                 </div>
               </div>
             </div>
+            </div>
+            {isPip && (
+              <div className="pointer-events-none absolute inset-0 z-[6]">
+                {PIP_RESIZE_HANDLES.map(({ direction, className, mark, cursor, label }) => (
+                  <div
+                    key={direction}
+                    role="presentation"
+                    aria-label={label}
+                    title={label}
+                    onMouseDown={(e) => startPipResize(direction, e)}
+                    className={cx("pointer-events-auto absolute", className)}
+                    style={{ cursor }}
+                  >
+                    <span className={cx("pointer-events-none absolute h-2.5 w-2.5 border-white/45", mark)} />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </section>
 
-        {/* Pannello informazioni: nascosto a schermo intero */}
-        {!isFs && (
+        {/* Pannello informazioni: nascosto a schermo intero e in PiP */}
+        {!isFs && !isPip && (
           <aside className="no-scrollbar flex max-h-[42vh] w-full shrink-0 flex-col gap-4 overflow-y-auto border-t border-white/[.07] bg-[#0b0b13] px-5 py-5 lg:max-h-none lg:w-[360px] lg:border-l lg:border-t-0">
           <div className="flex items-center gap-3.5">
             <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-white/[.08] bg-gradient-to-br from-white/[.07] to-transparent p-1.5">
@@ -772,8 +1109,8 @@ export function PlayerView() {
           )}
 
           <div className="mt-auto rounded-2xl border border-white/[.06] bg-white/[.02] px-3.5 py-3 text-[11px] leading-relaxed text-mute/70">
-            <span className="font-semibold text-white/75">Scorciatoie:</span> Spazio pausa/riprendi · F schermo intero · M audio · Esc
-            chiudi{isLive ? "" : " · trascina la barra per spostarti"}.
+            <span className="font-semibold text-white/75">Scorciatoie:</span> Spazio pausa/riprendi · F schermo intero · P
+            picture-in-picture · M audio{isLive ? "" : " · ←/→ indietro/avanti di 15 secondi"} · Esc chiudi{isLive ? "" : " · trascina la barra per spostarti"}.
           </div>
           </aside>
         )}

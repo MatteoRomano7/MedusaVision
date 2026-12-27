@@ -31,6 +31,8 @@ export const api = {
   getFavorites: (profileId: string) => invoke<Favorites>("get_favorites", { profileId }),
   toggleFavorite: (profileId: string, kind: FavKind, itemId: string) =>
     invoke<Favorites>("toggle_favorite", { profileId, kind, itemId }),
+  pipEnter: () => invoke<void>("pip_enter"),
+  pipExit: () => invoke<void>("pip_exit"),
 };
 
 export function isTauri(): boolean {

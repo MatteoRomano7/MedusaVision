@@ -1,6 +1,6 @@
 # ROMMAT TV
 
-Player IPTV desktop per Linux e macOS con interfaccia scura e dettagli oro: playlist **M3U**, portali **Xtream Codes**, guida **EPG** (XMLTV e Xtream), **preferiti**, cronologia e player video **integrato nella stessa finestra** (libmpv via `tauri-plugin-video`).
+Player IPTV desktop per Linux e macOS con interfaccia scura e dettagli oro: playlist **M3U**, portali **Xtream Codes**, guida **EPG** (XMLTV e Xtream), **preferiti**, cronologia e player video **integrato nella stessa finestra** (libmpv via `tauri-plugin-video`), con **mini player PiP** sempre in primo piano.
 
 > Usa ROMMAT TV solo con abbonamenti e sorgenti che hai il diritto di riprodurre.
 
@@ -53,8 +53,10 @@ L'app pronta si copia in `/Applications` (oppure `~/Applications` se l'utente no
 | `Spazio` | Pausa / riprendi il player (fuori dai campi di testo) |
 | `M` | Muto |
 | `F` | Schermo intero del player |
+| `P` | Mini player PiP / torna al player |
+| `←` / `→` | Indietro / avanti di 15 secondi (contenuti on demand e con durata) |
 
-Nel player sono disponibili anche velocità di riproduzione, tracce audio e sottotitoli, adatta/riempi/estendi, barra di avanzamento VOD e chiusura.
+Nel player sono disponibili anche velocità di riproduzione, tracce audio e sottotitoli, adatta/riempi/estendi, barra di avanzamento VOD, salti di 15 secondi (anche con i tasti freccia sinistra/destra), mini player PiP ridimensionabile e trascinabile (anche dagli angoli) e chiusura.
 
 ## Cosa include
 

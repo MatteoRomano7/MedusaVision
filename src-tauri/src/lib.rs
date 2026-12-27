@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
+use tauri::{LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize};
 
 pub struct AppState {
     pub http: reqwest::Client,
@@ -454,6 +455,271 @@ fn toggle_favorite(
     Ok(updated)
 }
 
+const MAIN_WINDOW: &str = "main";
+const PIP_MIN_WIDTH: f64 = 1080.0;
+const PIP_MIN_HEIGHT: f64 = 700.0;
+
+#[derive(Clone)]
+struct PipSaved {
+    position: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+    always_on_top: bool,
+    resizable: bool,
+    decorations: bool,
+    maximized: bool,
+    hyprland_floating: Option<bool>,
+}
+
+#[derive(Default)]
+struct PipState(Mutex<Option<PipSaved>>);
+
+fn window_err(err: impl std::fmt::Display) -> String {
+    format!("Finestra non disponibile: {err}")
+}
+
+/// Su Hyprland una finestra in tiling ignora le richieste di ridimensionamento del client:
+/// per il PiP va prima trasformata in floating e, all'uscita, riportata in tiling.
+#[cfg(target_os = "linux")]
+fn hyprland_signature() -> Option<String> {
+    if let Ok(sig) = std::env::var("HYPRLAND_INSTANCE_SIGNATURE") {
+        if !sig.is_empty() {
+            return Some(sig);
+        }
+    }
+    let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/1000".into());
+    std::fs::read_dir(PathBuf::from(runtime).join("hypr"))
+        .ok()?
+        .filter_map(|entry| entry.ok())
+        .find(|entry| entry.path().is_dir())
+        .and_then(|entry| entry.file_name().into_string().ok())
+}
+
+#[cfg(target_os = "linux")]
+fn hyprland_client_floating() -> Option<bool> {
+    let sig = hyprland_signature()?;
+    let output = std::process::Command::new("hyprctl")
+        .args(["-j", "clients"])
+        .env("HYPRLAND_INSTANCE_SIGNATURE", sig)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let clients: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
+    let pid = std::process::id() as u64;
+    clients
+        .as_array()?
+        .iter()
+        .find(|client| client.get("pid").and_then(|v| v.as_u64()) == Some(pid))
+        .and_then(|client| client.get("floating").and_then(|v| v.as_bool()))
+}
+
+#[cfg(target_os = "linux")]
+fn hyprland_toggle_floating() -> bool {
+    let Some(sig) = hyprland_signature() else {
+        return false;
+    };
+    let pid = std::process::id();
+    let script = format!(
+        r#"local target=nil
+local windows=hl.get_windows()
+for i=1,#windows do
+  if windows[i].pid=={pid} then target=windows[i] break end
+end
+if target then hl.dispatch(hl.dsp.window.float({{ action="toggle", window=target }})) end"#
+    );
+    if let Ok(output) = std::process::Command::new("hyprctl")
+        .args(["eval", &script])
+        .env("HYPRLAND_INSTANCE_SIGNATURE", &sig)
+        .output()
+    {
+        if output.status.success() && !String::from_utf8_lossy(&output.stdout).starts_with("error") {
+            return true;
+        }
+    }
+    // Compatibilità con Hyprland precedente all'API Lua (dispatch classico).
+    std::process::Command::new("hyprctl")
+        .args(["dispatch", &format!("togglefloating pid:{pid}")])
+        .env("HYPRLAND_INSTANCE_SIGNATURE", sig)
+        .output()
+        .map(|out| out.status.success() && !String::from_utf8_lossy(&out.stdout).starts_with("error"))
+        .unwrap_or(false)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn hyprland_client_floating() -> Option<bool> {
+    None
+}
+
+#[cfg(not(target_os = "linux"))]
+fn hyprland_toggle_floating() -> bool {
+    false
+}
+
+fn restore_window(window: &tauri::WebviewWindow, saved: &PipSaved) -> Result<(), String> {
+    window.set_always_on_top(saved.always_on_top).map_err(window_err)?;
+    window.set_decorations(saved.decorations).map_err(window_err)?;
+    window.set_resizable(saved.resizable).map_err(window_err)?;
+    window
+        .set_min_size(Some(LogicalSize::new(PIP_MIN_WIDTH, PIP_MIN_HEIGHT)))
+        .map_err(window_err)?;
+    window.set_size(saved.size).map_err(window_err)?;
+    window.set_position(saved.position).map_err(window_err)?;
+    if saved.maximized {
+        window.maximize().map_err(window_err)?;
+    }
+    Ok(())
+}
+
+/// Riduce la finestra principale a un mini-player senza bordi, sempre in primo piano,
+/// nell'angolo in basso a destra del monitor corrente. La geometria precedente viene
+/// conservata per essere ripristinata da `pip_exit`.
+#[tauri::command]
+fn pip_enter(app: tauri::AppHandle, state: tauri::State<PipState>) -> Result<(), String> {
+    let mut slot = state.0.lock().map_err(|_| "Stato PiP non disponibile.".to_string())?;
+    if slot.is_some() {
+        return Ok(());
+    }
+    let window = app
+        .get_webview_window(MAIN_WINDOW)
+        .ok_or_else(|| "Finestra principale non trovata.".to_string())?;
+
+    if window.is_fullscreen().map_err(window_err)? {
+        window.set_fullscreen(false).map_err(window_err)?;
+    }
+
+    let saved = PipSaved {
+        position: window.outer_position().map_err(window_err)?,
+        size: window.inner_size().map_err(window_err)?,
+        always_on_top: window.is_always_on_top().map_err(window_err)?,
+        resizable: window.is_resizable().map_err(window_err)?,
+        decorations: window.is_decorated().map_err(window_err)?,
+        maximized: window.is_maximized().map_err(window_err)?,
+        hyprland_floating: hyprland_client_floating(),
+    };
+
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+
+    let (mon_x, mon_y, mon_w, mon_h) = if let Some(m) = &monitor {
+        let scale = if m.scale_factor() > 0.0 { m.scale_factor() } else { 1.0 };
+        (
+            m.position().x as f64 / scale,
+            m.position().y as f64 / scale,
+            m.size().width as f64 / scale,
+            m.size().height as f64 / scale,
+        )
+    } else {
+        (0.0, 0.0, 1440.0, 900.0)
+    };
+
+    let margin = 24.0;
+    let width = (mon_w * 0.24)
+        .clamp(320.0, 480.0)
+        .min((mon_w - margin * 2.0).max(260.0));
+    let height = width * 9.0 / 16.0;
+    // Un po' più di margine in basso per non finire sopra pannelli e dock di sistema.
+    let x = mon_x + (mon_w - width - margin).max(0.0);
+    let y = mon_y + (mon_h - height - 44.0).max(0.0);
+
+    let entered = (|| -> Result<(), String> {
+        if saved.maximized {
+            window.unmaximize().map_err(window_err)?;
+        }
+        if saved.hyprland_floating == Some(false) && !hyprland_toggle_floating() {
+            return Err("Impossibile attivare la finestra flottante per il PiP.".to_string());
+        }
+        window.set_min_size::<LogicalSize<f64>>(None).map_err(window_err)?;
+        window.set_decorations(false).map_err(window_err)?;
+        window.set_always_on_top(true).map_err(window_err)?;
+        // Su Linux gli handle d'angolo devono poter ridimensionare la finestra
+        // tramite il compositor: il blocco del resize resta solo sugli altri sistemi.
+        #[cfg(not(target_os = "linux"))]
+        window.set_resizable(true).map_err(window_err)?;
+        window
+            .set_size(LogicalSize::new(width, height))
+            .map_err(window_err)?;
+        window
+            .set_position(LogicalPosition::new(x, y))
+            .map_err(window_err)?;
+        Ok(())
+    })();
+
+    match entered {
+        Ok(()) => {
+            *slot = Some(saved.clone());
+
+            // Il compositor può applicare il floating in modo asincrono e la
+            // finestra GTK può riportare la vecchia geometria per un istante:
+            // si riprova finché la dimensione richiesta non è stata recepita.
+            let app_handle = app.clone();
+            std::thread::spawn(move || {
+                for _ in 0..8 {
+                    std::thread::sleep(Duration::from_millis(90));
+                    let active = app_handle
+                        .state::<PipState>()
+                        .0
+                        .lock()
+                        .map(|guard| guard.is_some())
+                        .unwrap_or(false);
+                    if !active {
+                        return;
+                    }
+                    let Some(win) = app_handle.get_webview_window(MAIN_WINDOW) else {
+                        return;
+                    };
+                    let scale = win.scale_factor().unwrap_or(1.0).max(1.0);
+                    let matches = win
+                        .inner_size()
+                        .map(|size| {
+                            (size.width as f64 / scale - width).abs() <= 3.0
+                                && (size.height as f64 / scale - height).abs() <= 3.0
+                        })
+                        .unwrap_or(false);
+                    let _ = win.set_size(LogicalSize::new(width, height));
+                    let _ = win.set_position(LogicalPosition::new(x, y));
+                    if matches {
+                        return;
+                    }
+                }
+            });
+            #[cfg(not(target_os = "linux"))]
+            window.set_resizable(false).map_err(window_err)?;
+            Ok(())
+        }
+        Err(err) => {
+            if saved.hyprland_floating == Some(false) {
+                let _ = hyprland_toggle_floating();
+            }
+            let _ = restore_window(&window, &saved);
+            Err(err)
+        }
+    }
+}
+
+/// Ripristina posizione, dimensioni e stile della finestra precedenti al PiP.
+#[tauri::command]
+fn pip_exit(app: tauri::AppHandle, state: tauri::State<PipState>) -> Result<(), String> {
+    let saved = {
+        let mut slot = state.0.lock().map_err(|_| "Stato PiP non disponibile.".to_string())?;
+        slot.take()
+    };
+    let Some(saved) = saved else {
+        return Ok(());
+    };
+    let window = app
+        .get_webview_window(MAIN_WINDOW)
+        .ok_or_else(|| "Finestra principale non trovata.".to_string())?;
+    let restored = restore_window(&window, &saved);
+    if saved.hyprland_floating == Some(false) {
+        hyprland_toggle_floating();
+    }
+    restored
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let http = reqwest::Client::builder()
@@ -468,6 +734,7 @@ pub fn run() {
             http,
             xmltv_raw: Mutex::new(HashMap::new()),
         })
+        .manage(PipState::default())
         .plugin(tauri_plugin_video::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             list_profiles,
@@ -478,7 +745,9 @@ pub fn run() {
             get_series_info,
             epg_channel,
             get_favorites,
-            toggle_favorite
+            toggle_favorite,
+            pip_enter,
+            pip_exit
         ])
         .run(tauri::generate_context!())
         .expect("errore durante l'avvio di ROMMAT TV");
