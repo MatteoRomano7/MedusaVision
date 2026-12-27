@@ -1,3 +1,5 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Search, X } from "lucide-react";
 import { cx } from "../lib/format";
 
 export interface CatEntry {
@@ -29,8 +31,21 @@ export function CatRail({
   noteTitle?: string;
   noteText?: string;
 }) {
+  const [filter, setFilter] = useState("");
+  const activeRef = useRef<HTMLButtonElement | null>(null);
+  const searchable = cats.length > 12;
+  const shown = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return cats;
+    return cats.filter((c) => c.key === "" || c.label.toLowerCase().includes(q) || c.key === active);
+  }, [cats, filter, active]);
+
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
   return (
-    <aside className="hidden w-[176px] shrink-0 flex-col border-r border-white/[.05] bg-ink2/40 px-2.5 pb-4 pt-5 md:flex xl:w-[212px] xl:px-3.5">
+    <aside className="hidden w-[196px] shrink-0 flex-col border-r border-white/[.05] bg-ink2/40 px-2.5 pb-4 pt-5 md:flex xl:w-[248px] xl:px-3.5">
       <div className="px-1.5">
         {eyebrow && (
           <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-gold/75">{eyebrow}</div>
@@ -39,16 +54,42 @@ export function CatRail({
         {subtitle && <p className="mt-1.5 text-[11.5px] leading-relaxed text-mute">{subtitle}</p>}
       </div>
 
-      <div className="no-scrollbar mt-5 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
-        {cats.map((c) => {
+      {searchable && (
+        <div className="relative mt-4 px-0.5">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-mute" />
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filtra categorie"
+            aria-label="Filtra categorie"
+            className="h-9 w-full rounded-xl border border-white/[.07] bg-white/[.04] pl-8 pr-8 text-[12px] text-white outline-none placeholder:text-mute/70 focus:border-gold/40"
+          />
+          {filter && (
+            <button
+              type="button"
+              onClick={() => setFilter("")}
+              aria-label="Cancella filtro"
+              className="absolute right-2.5 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-full text-mute hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="no-scrollbar mt-3 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pb-2">
+        {shown.length === 0 && <div className="px-2.5 py-3 text-[12px] text-mute">Nessuna categoria trovata.</div>}
+        {shown.map((c) => {
           const on = active === c.key;
           return (
             <button
               key={c.key}
+              ref={on ? activeRef : undefined}
+              title={c.label}
               type="button"
               onClick={() => onChange(c.key)}
               className={cx(
-                "group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12.5px] font-medium transition",
+                "group flex w-full shrink-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12.5px] font-medium transition",
                 on
                   ? "bg-gradient-to-r from-gold/[.16] via-gold/[.06] to-transparent text-gold2 shadow-[inset_0_0_0_1px_rgba(246,193,119,0.2)]"
                   : "text-mute hover:bg-white/[.04] hover:text-white",
