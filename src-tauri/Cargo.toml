@@ -1,6 +1,6 @@
 [package]
 name = "rommat-tv"
-version = "0.4.2"
+version = "0.4.3"
 description = "ROMMAT TV: IPTV player con M3U, Xtream Codes, EPG e player integrato"
 authors = ["memphis"]
 edition = "2021"

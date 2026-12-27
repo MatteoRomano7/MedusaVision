@@ -53,6 +53,7 @@ export function SettingsView() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const isAndroid = isAndroidDevice();
+  const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent) && !isAndroid;
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
@@ -101,6 +102,18 @@ export function SettingsView() {
     } catch (e) {
       setUpdateError(errText(e));
     } finally {
+      setDownloadingUpdate(false);
+    }
+  };
+
+  const installUpdate = async () => {
+    if (!updateInfo?.hasUpdate || downloadingUpdate) return;
+    setDownloadingUpdate(true);
+    setUpdateError(null);
+    try {
+      await api.installUpdate();
+    } catch (e) {
+      setUpdateError(errText(e));
       setDownloadingUpdate(false);
     }
   };
@@ -352,7 +365,7 @@ export function SettingsView() {
                 {updateInfo.assetName && !isAndroid && (
                   <button
                     type="button"
-                    onClick={() => void downloadUpdate()}
+                    onClick={() => void (isMac ? installUpdate() : downloadUpdate())}
                     disabled={downloadingUpdate}
                     className="btn-gold inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -361,7 +374,9 @@ export function SettingsView() {
                     ) : (
                       <Download className="h-3.5 w-3.5" />
                     )}
-                    {downloadingUpdate ? "Scarico…" : `Scarica v${updateInfo.latestVersion}`}
+                    {downloadingUpdate
+                      ? isMac ? "Installo e riavvio…" : "Scarico…"
+                      : isMac ? `Aggiorna a v${updateInfo.latestVersion}` : `Scarica v${updateInfo.latestVersion}`}
                   </button>
                 )}
                 <button

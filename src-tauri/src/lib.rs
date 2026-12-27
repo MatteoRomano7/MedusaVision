@@ -1502,6 +1502,79 @@ async fn download_update(app: tauri::AppHandle, state: tauri::State<'_, AppState
     Ok(target.to_string_lossy().to_string())
 }
 
+/// macOS: scarica il DMG, copia la nuova app e la sostituisce a app chiusa, poi la riapre.
+/// Il file scaricato dall'app non ha l'attributo di quarantena, quindi Gatekeeper non interviene.
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (&app, &state);
+        return Err("L'installazione automatica è disponibile solo su macOS.".to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::{Command, Stdio};
+        let exe = std::env::current_exe().map_err(|e| format!("Percorso app non disponibile: {e}"))?;
+        let bundle = exe
+            .ancestors()
+            .find(|p| p.extension().map(|e| e == "app").unwrap_or(false))
+            .map(|p| p.to_path_buf())
+            .ok_or_else(|| "L'app non è in un pacchetto .app: aggiorna manualmente.".to_string())?;
+        let dmg = PathBuf::from(download_update(app.clone(), state).await?);
+        let work = std::env::temp_dir().join(format!("rommat-update-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&work);
+        let mount = work.join("mnt");
+        let staged = work.join("ROMMAT TV.app");
+        std::fs::create_dir_all(&mount).map_err(|e| format!("Cartella temporanea non creata: {e}"))?;
+        let attach = Command::new("hdiutil")
+            .args(["attach", "-nobrowse", "-readonly", "-noverify", "-mountpoint"])
+            .arg(&mount)
+            .arg(&dmg)
+            .output()
+            .map_err(|e| format!("Impossibile aprire il DMG: {e}"))?;
+        if !attach.status.success() {
+            return Err("Il DMG scaricato non si apre.".to_string());
+        }
+        let found = std::fs::read_dir(&mount)
+            .ok()
+            .and_then(|rd| rd.flatten().map(|e| e.path()).find(|p| p.extension().map(|e| e == "app").unwrap_or(false)));
+        let copied = match &found {
+            Some(src) => Command::new("ditto").arg(src).arg(&staged).status().map(|s| s.success()).unwrap_or(false),
+            None => false,
+        };
+        let _ = Command::new("hdiutil").args(["detach", "-force"]).arg(&mount).status();
+        let _ = std::fs::remove_file(&dmg);
+        if !copied {
+            return Err("Il DMG non contiene l'app o la copia è fallita.".to_string());
+        }
+        let writable = bundle
+            .parent()
+            .map(|d| {
+                let probe = d.join(".rommat-write-test");
+                let ok = std::fs::write(&probe, b"").is_ok();
+                let _ = std::fs::remove_file(&probe);
+                ok
+            })
+            .unwrap_or(false);
+        let target = if writable { bundle } else { PathBuf::from("/Applications/ROMMAT TV.app") };
+        Command::new("sh")
+            .arg("-c")
+            .arg(r#"while kill -0 "$1" 2>/dev/null; do sleep 0.3; done; rm -rf "$3" && ditto "$2" "$3" && xattr -cr "$3"; rm -rf "$4"; open "$3""#)
+            .arg("sh")
+            .arg(std::process::id().to_string())
+            .arg(&staged)
+            .arg(&target)
+            .arg(&work)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Impossibile avviare l'installazione: {e}"))?;
+        app.exit(0);
+        Ok(())
+    }
+}
+
 #[tauri::command]
 fn open_release(app: tauri::AppHandle, url: String) -> Result<(), String> {
     let _ = &app;
@@ -1604,6 +1677,7 @@ pub fn run() {
             resolve_stream,
             check_update,
             download_update,
+            install_update,
             download_start,
             downloads_list,
             download_remove,
