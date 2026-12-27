@@ -4,6 +4,7 @@ import {
   Clapperboard,
   Download,
   History,
+  Lock,
   LayoutDashboard,
   LayoutGrid,
   MonitorPlay,
@@ -40,6 +41,7 @@ const VIEW_CMDS: Array<{ view: View; title: string; sub: string; icon: Component
   { view: "multistream", title: "Multistream", sub: "Fino a quattro flussi contemporanei", icon: LayoutGrid, keys: "multistream multi stream flussi finestre" },
   { view: "downloads", title: "Download offline", sub: "Contenuti salvati per la visione offline", icon: Download, keys: "download offline scaricati salvati" },
   { view: "recent", title: "Recenti", sub: "Riprendi o rimuovi i visualizzati di recente", icon: History, keys: "recenti visualizzati cronologia riprendi" },
+  { view: "hidden", title: "Categorie nascoste", sub: "Live, film e serie protetti da codice", icon: Lock, keys: "nascoste categorie xxx adulti codice pin" },
   { view: "settings", title: "Impostazioni", sub: "Profili, sorgenti e credenziali", icon: Settings, keys: "impostazioni profili sorgenti configurazione" },
 ];
 

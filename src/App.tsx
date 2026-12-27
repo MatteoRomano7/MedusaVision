@@ -16,6 +16,7 @@ import { FavoritesView } from "./views/FavoritesView";
 import { GuideView } from "./views/GuideView";
 import { MultiView } from "./views/MultiView";
 import { DownloadsView } from "./views/DownloadsView";
+import { HiddenView } from "./views/HiddenView";
 import { RecentView } from "./views/RecentView";
 import { SettingsView } from "./views/SettingsView";
 import { useApp } from "./lib/store";
@@ -40,6 +41,8 @@ function CurrentView() {
       return <DownloadsView />;
     case "recent":
       return <RecentView />;
+    case "hidden":
+      return <HiddenView />;
     case "settings":
       return <SettingsView />;
     case "home":

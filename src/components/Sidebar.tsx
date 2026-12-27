@@ -7,6 +7,7 @@ import {
   Film,
   History,
   Home,
+  Lock,
   LayoutGrid,
   MonitorPlay,
   Plus,
@@ -32,6 +33,7 @@ const NAV: Array<{ view: View; label: string; icon: typeof Home; countKey?: "liv
   { view: "favorites", label: "Preferiti", icon: Star, countKey: "fav" },
   { view: "downloads", label: "Download offline", icon: Download, countKey: "downloads" },
   { view: "recent", label: "Recenti", icon: History, countKey: "recent" },
+  { view: "hidden", label: "Categorie nascoste", icon: Lock },
 ];
 
 export function Sidebar() {

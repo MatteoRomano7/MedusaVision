@@ -549,6 +549,11 @@ export function PlayerView() {
   togglePipRef.current = togglePip;
   toggleMuteRef.current = toggleMute;
   seekByRef.current = seekBy;
+  const tracksOpenRef = useRef(false);
+  tracksOpenRef.current = tracksOpen;
+  const canTracksRef = useRef(false);
+  canTracksRef.current = !!ctrl && (audioTracks.length > 0 || subTracks.length > 0);
+  const zap = useApp((s) => s.zap);
 
   useEffect(() => {
     if (!player) return;
@@ -567,6 +572,27 @@ export function PlayerView() {
       }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (paletteOpen || modal || guideChannel) return;
+      if (isTv && !tracksOpenRef.current) {
+        const up = e.key === "ArrowUp" || e.key === "ChannelUp";
+        const down = e.key === "ArrowDown" || e.key === "ChannelDown";
+        if (up || down) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          void zap(up ? 1 : -1);
+          return;
+        }
+      }
+      if (isTv && (e.key === "Enter" || e.code === "NumpadEnter" || e.key === "MediaSelect")) {
+        const active = document.activeElement as HTMLElement | null;
+        const onControl = !!active && active.closest("[data-dpad-scope='player']") && active.matches("button, select, a, input");
+        if (!tracksOpenRef.current && (!onControl || !showControlsRef.current)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          pokeRef.current();
+          if (canTracksRef.current) setTracksOpen(true);
+          return;
+        }
+      }
       if (isTv && e.key === "MediaRewind") {
         e.preventDefault();
         seekByRef.current(-SKIP_SECONDS);
@@ -627,7 +653,7 @@ export function PlayerView() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [player, paletteOpen, modal, guideChannel, closePlayer]);
+  }, [player, paletteOpen, modal, guideChannel, closePlayer, zap]);
 
   // Nasconde i controlli durante la riproduzione dopo qualche secondo di inattività.
   const poke = useCallback(() => {
@@ -1038,7 +1064,7 @@ export function PlayerView() {
                     </span>
                   )}
 
-                  <div className="flex items-center gap-1">
+                  {!isTv && <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={toggleMute}
@@ -1059,7 +1085,7 @@ export function PlayerView() {
                       aria-label="Volume"
                       className="rommat-range w-20 sm:w-28"
                     />
-                  </div>
+                  </div>}
 
                   <div className="ml-auto flex items-center gap-1.5">
                     {ctrl?.capabilities.playbackRate && (

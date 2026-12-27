@@ -15,17 +15,27 @@ export function isHiddenGroup(group?: string | null): boolean {
   return fold(group ?? "").includes("xxx");
 }
 
-/** Rimuove canali, film e serie appartenenti a categorie XXX. */
-export function sanitizePlaylist(pl: Playlist | null): Playlist | null {
-  if (!pl) return pl;
-  const keep = (x: { group: string }) => !isHiddenGroup(x.group);
+export interface HiddenContent {
+  live: Playlist["live"];
+  movies: Playlist["movies"];
+  series: Playlist["series"];
+}
+
+export const EMPTY_HIDDEN: HiddenContent = { live: [], movies: [], series: [] };
+
+/** Separa il catalogo visibile dai contenuti delle categorie XXX (protetti da PIN). */
+export function splitPlaylist(pl: Playlist | null): { visible: Playlist | null; hidden: HiddenContent } {
+  if (!pl) return { visible: pl, hidden: EMPTY_HIDDEN };
+  const hid = (x: { group: string }) => isHiddenGroup(x.group);
+  const keep = (x: { group: string }) => !hid(x);
   return {
-    ...pl,
-    live: pl.live.filter(keep),
-    movies: pl.movies.filter(keep),
-    series: pl.series.filter(keep),
+    visible: { ...pl, live: pl.live.filter(keep), movies: pl.movies.filter(keep), series: pl.series.filter(keep) },
+    hidden: { live: pl.live.filter(hid), movies: pl.movies.filter(hid), series: pl.series.filter(hid) },
   };
 }
+
+/** Codice per sbloccare le categorie nascoste. */
+export const HIDDEN_PIN = "1408";
 
 export function fmtClock(sec: number): string {
   return new Date(sec * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });

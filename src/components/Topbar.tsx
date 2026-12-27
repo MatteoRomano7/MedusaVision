@@ -13,6 +13,7 @@ const TITLES: Record<View, string> = {
   multistream: "Multistream",
   downloads: "Download offline",
   recent: "Recenti",
+  hidden: "Categorie nascoste",
   settings: "Impostazioni",
 };
 
@@ -23,6 +24,7 @@ const PLACEHOLDERS: Partial<Record<View, string>> = {
   favorites: "Cerca nei preferiti…",
   downloads: "Cerca tra i download…",
   recent: "Cerca nei visualizzati…",
+  hidden: "Cerca nelle categorie nascoste…",
   guide: "Cerca canale o gruppo…",
 };
 
@@ -68,6 +70,8 @@ export function Topbar() {
     subtitle = downloads.length === 0 ? "Nessun contenuto offline" : `${done} disponibili offline${active ? ` · ${active} in corso` : ""}`;
   } else if (view === "recent") {
     subtitle = `${resume.length + recents.length} visualizzati di recente`;
+  } else if (view === "hidden") {
+    subtitle = "Protette da codice";
   } else if (view === "settings") {
     subtitle = "Profili, sorgenti e scorciatoie";
   }

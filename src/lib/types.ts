@@ -141,6 +141,7 @@ export type View =
   | "multistream"
   | "downloads"
   | "recent"
+  | "hidden"
   | "settings";
 
 export interface ResolvedStream {

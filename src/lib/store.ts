@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api, errText, isTauri, type DownloadInput } from "./api";
-import { lsGet, lsSet, sanitizePlaylist } from "./format";
+import { EMPTY_HIDDEN, HIDDEN_PIN, lsGet, lsSet, splitPlaylist, type HiddenContent } from "./format";
 import type {
   Channel,
   DownloadItem,
@@ -32,6 +32,8 @@ interface AppStore {
   profiles: Profile[];
   activeProfileId: string | null;
   playlist: Playlist | null;
+  hiddenContent: HiddenContent;
+  hiddenUnlocked: boolean;
   favorites: Favorites;
   view: View;
   query: string;
@@ -70,6 +72,8 @@ interface AppStore {
   playResume: (entry: ResumeEntry) => Promise<void>;
   recordProgress: (profileId: string, item: PlayableItem, position: number, duration: number) => void;
   closePlayer: () => void;
+  zap: (delta: 1 | -1) => Promise<void>;
+  unlockHidden: (pin: string) => boolean;
   toggleFavorite: (kind: FavKind, id: string) => Promise<void>;
   openSeries: (item: VodItem) => Promise<void>;
   closeSeries: () => void;
@@ -151,6 +155,8 @@ export const useApp = create<AppStore>((set, get) => {
   profiles: [],
   activeProfileId: null,
   playlist: null,
+  hiddenContent: EMPTY_HIDDEN,
+  hiddenUnlocked: false,
   favorites: emptyFav(),
   view: "home",
   query: "",
@@ -218,14 +224,16 @@ export const useApp = create<AppStore>((set, get) => {
       downloads: [],
       resumeOpening: null,
       playlist: null,
+      hiddenContent: EMPTY_HIDDEN,
+      hiddenUnlocked: false,
       favorites: emptyFav(),
     });
     stopDlPolling();
     try {
       const [rawPlaylist, favorites] = await Promise.all([api.getPlaylist(id), api.getFavorites(id)]);
       if (get().activeProfileId !== id) return;
-      const playlist = sanitizePlaylist(rawPlaylist);
-      set({ playlist, favorites: normalizeFav(favorites), ready: true });
+      const { visible: playlist, hidden } = splitPlaylist(rawPlaylist);
+      set({ playlist, hiddenContent: hidden, hiddenUnlocked: false, favorites: normalizeFav(favorites), ready: true });
       void get().loadDownloads();
       if (!playlist) {
         await get().syncProfile(id, true);
@@ -270,6 +278,8 @@ export const useApp = create<AppStore>((set, get) => {
           set({
             activeProfileId: null,
             playlist: null,
+            hiddenContent: EMPTY_HIDDEN,
+            hiddenUnlocked: false,
             favorites: emptyFav(),
             player: null,
             view: "home",
@@ -299,13 +309,15 @@ export const useApp = create<AppStore>((set, get) => {
     set({ syncing: true });
     try {
       const rawPl = await api.syncProfile(target);
-      const pl = sanitizePlaylist(rawPl) ?? rawPl;
+      const { visible, hidden } = splitPlaylist(rawPl);
+      const pl = visible ?? rawPl;
       const profiles = await api.listProfiles();
       set({ profiles });
       if (get().activeProfileId === target) {
         // Dopo un nuovo sync il palinsesto del giorno va riletto dal provider.
         set({
           playlist: pl,
+          hiddenContent: hidden,
           guideChannel: null,
           epgDay: {},
           epgDayStatus: {},
@@ -332,7 +344,76 @@ export const useApp = create<AppStore>((set, get) => {
     if (v === "multistream") {
       set({ player: null, guideChannel: null, modal: null });
     }
-    set({ view: v, query: "", paletteOpen: false });
+    set({ view: v, query: "", paletteOpen: false, ...(v === "hidden" ? {} : { hiddenUnlocked: false }) });
+  },
+
+  unlockHidden: (pin) => {
+    const ok = pin === HIDDEN_PIN;
+    if (ok) set({ hiddenUnlocked: true });
+    return ok;
+  },
+
+  zap: async (delta) => {
+    const p = get().player;
+    const pl = get().playlist;
+    if (!p) return;
+    const hid = get().hiddenContent;
+    const step = <T extends { id: string }>(list: T[], pick: (x: T) => boolean): T | null => {
+      const i = list.findIndex((x) => x.id === p.id);
+      if (i < 0) return null;
+      for (let k = 1; k < list.length; k++) {
+        const c = list[(i + delta * k + list.length * k) % list.length];
+        if (pick(c)) return c;
+      }
+      return null;
+    };
+    if (p.kind === "live") {
+      const list = [...(pl?.live ?? []), ...hid.live].filter((c) => c.group === p.group);
+      const next = step(list, () => true);
+      if (next) get().playChannel(next);
+      return;
+    }
+    if (p.kind === "movie") {
+      const list = [...(pl?.movies ?? []), ...hid.movies].filter((m) => m.group === p.group);
+      const next = step(list, (m) => !!m.url);
+      if (next) get().playMovie(next);
+      return;
+    }
+    const pid = get().activeProfileId;
+    if (!pid || !p.seriesId) return;
+    try {
+      let detail = get().seriesDetail;
+      if (!detail || detail.seriesId !== p.seriesId) detail = await api.getSeriesInfo(pid, p.seriesId, p.name);
+      if (get().player?.id !== p.id) return;
+      const flat = detail.seasons
+        .slice()
+        .sort((a, b) => a.season - b.season)
+        .flatMap((s) => s.episodes.map((e) => ({ ...e, season: s.season })))
+        .filter((e) => !!e.url);
+      const i = flat.findIndex((e) => e.season === p.season && e.episode === p.episode);
+      const ep = flat[i + delta];
+      if (i < 0 || !ep) {
+        get().toast("info", delta > 0 ? "Questo era l'ultimo episodio." : "Questo è il primo episodio.");
+        return;
+      }
+      get().openPlayer({
+        id: `${detail.seriesId}-s${ep.season}-e${ep.episode}`,
+        name: detail.name,
+        group: "Serie TV",
+        logo: detail.logo,
+        url: ep.url,
+        kind: "episode",
+        streamId: ep.streamId,
+        subtitle: `Stagione ${ep.season} · Episodio ${ep.episode}${ep.title ? ` — ${ep.title}` : ""}`,
+        plot: ep.plot || detail.plot,
+        seriesId: detail.seriesId,
+        season: ep.season,
+        episode: ep.episode,
+        episodeId: ep.id,
+      });
+    } catch (e) {
+      get().toast("error", errText(e));
+    }
   },
 
   setQuery: (q) => set({ query: q }),
@@ -342,7 +423,7 @@ export const useApp = create<AppStore>((set, get) => {
   openPlayer: (item) => {
     const pid = get().activeProfileId;
     let recents = get().recents;
-    if (item.kind === "live" && pid) {
+    if (item.kind === "live" && pid && !get().hiddenUnlocked) {
       recents = [item.id, ...recents.filter((x) => x !== item.id)].slice(0, 16);
       lsSet(`rommat:recents:${pid}`, recents);
     }
@@ -431,6 +512,7 @@ export const useApp = create<AppStore>((set, get) => {
 
   recordProgress: (profileId, item, position, duration) => {
     if (item.kind !== "movie" && item.kind !== "episode") return;
+    if (get().hiddenUnlocked) return;
     if (!Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0) return;
     const pos = Math.max(0, Math.min(position, duration));
     const current = get().activeProfileId === profileId ? get().resume : loadResume(profileId);
