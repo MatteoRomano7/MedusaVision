@@ -53,11 +53,9 @@ export function SettingsView() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const isAndroid = isAndroidDevice();
-  const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent) && !isAndroid;
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
-  const [downloadedPath, setDownloadedPath] = useState<string | null>(null);
 
   const active = useMemo(() => profiles.find((p) => p.id === activeId) ?? null, [profiles, activeId]);
 
@@ -80,7 +78,6 @@ export function SettingsView() {
     if (checkingUpdate || downloadingUpdate) return;
     setCheckingUpdate(true);
     setUpdateError(null);
-    setDownloadedPath(null);
     try {
       setUpdateInfo(await api.checkUpdate());
     } catch (e) {
@@ -91,27 +88,15 @@ export function SettingsView() {
     }
   };
 
-  const downloadUpdate = async () => {
-    if (!updateInfo?.hasUpdate || downloadingUpdate) return;
-    setDownloadingUpdate(true);
-    setUpdateError(null);
-    try {
-      const path = await api.downloadUpdate();
-      setDownloadedPath(path);
-      toast("success", "Nuova versione scaricata nella cartella Download.");
-    } catch (e) {
-      setUpdateError(errText(e));
-    } finally {
-      setDownloadingUpdate(false);
-    }
-  };
-
   const installUpdate = async () => {
     if (!updateInfo?.hasUpdate || downloadingUpdate) return;
     setDownloadingUpdate(true);
     setUpdateError(null);
     try {
-      await api.installUpdate();
+      const res = await api.installUpdate();
+      if (res === "installer") toast("success", "Conferma l'installazione nella schermata di Android.");
+      else if (res === "permission") toast("info", "Consenti a ROMMAT TV di installare app, poi torna qui e riprova.");
+      if (res !== "restart") setDownloadingUpdate(false);
     } catch (e) {
       setUpdateError(errText(e));
       setDownloadingUpdate(false);
@@ -362,10 +347,10 @@ export function SettingsView() {
                 </div>
               </div>
               <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                {updateInfo.assetName && !isAndroid && (
+                {updateInfo.assetName && (
                   <button
                     type="button"
-                    onClick={() => void (isMac ? installUpdate() : downloadUpdate())}
+                    onClick={() => void installUpdate()}
                     disabled={downloadingUpdate}
                     className="btn-gold inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-60"
                   >
@@ -374,9 +359,7 @@ export function SettingsView() {
                     ) : (
                       <Download className="h-3.5 w-3.5" />
                     )}
-                    {downloadingUpdate
-                      ? isMac ? "Installo e riavvio…" : "Scarico…"
-                      : isMac ? `Aggiorna a v${updateInfo.latestVersion}` : `Scarica v${updateInfo.latestVersion}`}
+                    {downloadingUpdate ? "Scarico e installo…" : `Aggiorna a v${updateInfo.latestVersion}`}
                   </button>
                 )}
                 <button
@@ -386,20 +369,7 @@ export function SettingsView() {
                 >
                   <ExternalLink className="h-3.5 w-3.5" /> Apri release su GitHub
                 </button>
-                {isAndroid && (
-                  <span className="self-center text-[11px] text-mute">
-                    Scarica l'APK universale e installalo su Fire TV.
-                  </span>
-                )}
               </div>
-              {downloadedPath && (
-                <div className="mt-3 flex items-start gap-2 rounded-lg border border-emerald-400/20 bg-emerald-400/[.07] px-3 py-2.5 text-[11.5px] leading-relaxed text-emerald-100/90">
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" />
-                  <span className="min-w-0 break-words">
-                    File salvato in <span className="font-medium text-white">{downloadedPath}</span>
-                  </span>
-                </div>
-              )}
             </div>
           )}
         </section>

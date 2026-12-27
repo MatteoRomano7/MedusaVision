@@ -1626,23 +1626,25 @@ fn download_remove(
     Ok(list.clone())
 }
 
-#[tauri::command]
-async fn download_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<String, String> {
-    let http = state.http.clone();
-    let info = fetch_latest_update(&http).await?;
+async fn fetch_update_file(
+    http: &reqwest::Client,
+    dir: &std::path::Path,
+) -> Result<(PathBuf, UpdateInfo), String> {
+    let info = fetch_latest_update(http).await?;
     if !info.has_update {
         return Err(format!("La versione {} è già la più recente.", info.current_version));
     }
     let asset_name = info
         .asset_name
+        .clone()
         .ok_or_else(|| "La release più recente non contiene un file per questo sistema.".to_string())?;
     let asset_url = info
         .asset_url
+        .clone()
         .ok_or_else(|| "La release più recente non contiene un file per questo sistema.".to_string())?;
-
     let response = http
         .get(&asset_url)
-        .timeout(Duration::from_secs(300))
+        .timeout(Duration::from_secs(600))
         .send()
         .await
         .map_err(|e| format!("Download non riuscito: {e}"))?;
@@ -1650,10 +1652,8 @@ async fn download_update(app: tauri::AppHandle, state: tauri::State<'_, AppState
     if !status.is_success() {
         return Err(format!("GitHub non ha consentito il download del file ({status})."));
     }
-    if let Some(size) = response.content_length() {
-        if size > 512 * 1024 * 1024 {
-            return Err("Il file di aggiornamento è troppo grande per il download automatico.".to_string());
-        }
+    if response.content_length().is_some_and(|size| size > 512 * 1024 * 1024) {
+        return Err("Il file di aggiornamento è troppo grande per il download automatico.".to_string());
     }
     let bytes = response
         .bytes()
@@ -1662,76 +1662,158 @@ async fn download_update(app: tauri::AppHandle, state: tauri::State<'_, AppState
     if bytes.len() > 512 * 1024 * 1024 {
         return Err("Il file di aggiornamento è troppo grande per il download automatico.".to_string());
     }
+    std::fs::create_dir_all(dir).map_err(|e| format!("Impossibile preparare la cartella di download: {e}"))?;
+    let target = dir.join(safe_download_name(&asset_name));
+    std::fs::write(&target, &bytes).map_err(|e| format!("Impossibile salvare il file scaricato: {e}"))?;
+    Ok((target, info))
+}
+
+#[tauri::command]
+async fn download_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let http = state.http.clone();
     let downloads = app
         .path()
         .download_dir()
         .map_err(|_| "Cartella Download non disponibile.".to_string())?;
-    std::fs::create_dir_all(&downloads)
-        .map_err(|e| format!("Impossibile preparare la cartella Download: {e}"))?;
-    let target = downloads.join(safe_download_name(&asset_name));
-    std::fs::write(&target, &bytes)
-        .map_err(|e| format!("Impossibile salvare il file scaricato: {e}"))?;
+    let (target, _) = fetch_update_file(&http, &downloads).await?;
     Ok(target.to_string_lossy().to_string())
 }
 
-/// macOS: scarica il DMG, copia la nuova app e la sostituisce a app chiusa, poi la riapre.
-/// Il file scaricato dall'app non ha l'attributo di quarantena, quindi Gatekeeper non interviene.
+/// Scarica e installa l'ultima release. Su macOS e Linux sostituisce l'app e la riapre;
+/// su Android apre l'installer di sistema con l'APK scaricato.
+/// Risponde "restart" (l'app si chiude da sola), "installer" o "permission" (Android).
 #[tauri::command]
-async fn install_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    #[cfg(not(target_os = "macos"))]
+async fn install_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let http = state.http.clone();
+
+    #[cfg(target_os = "android")]
     {
-        let _ = (&app, &state);
-        return Err("L'installazione automatica è disponibile solo su macOS.".to_string());
+        let dir = app
+            .path()
+            .cache_dir()
+            .map_err(|_| "Cartella temporanea non disponibile.".to_string())?
+            .join("update");
+        let _ = std::fs::remove_dir_all(&dir);
+        let (apk, _) = fetch_update_file(&http, &dir).await?;
+        let path = apk.to_string_lossy().to_string();
+        let window = app
+            .get_webview_window(MAIN_WINDOW)
+            .ok_or_else(|| "Finestra principale non disponibile.".to_string())?;
+        let (tx, rx) = std::sync::mpsc::channel::<bool>();
+        window
+            .with_webview(move |webview| {
+                let _ = webview.jni_handle().exec(move |env, activity, _webview| {
+                    let mut ok = false;
+                    if let Ok(arg) = env.new_string(path) {
+                        if let Ok(v) = env.call_method(
+                            activity,
+                            "installApk",
+                            "(Ljava/lang/String;)Z",
+                            &[jni::objects::JValue::Object(&arg)],
+                        ) {
+                            ok = v.z().unwrap_or(false);
+                        }
+                    }
+                    let _ = tx.send(ok);
+                });
+            })
+            .map_err(|e| format!("Impossibile avviare l'installazione: {e}"))?;
+        let launched = rx.recv_timeout(Duration::from_secs(5)).unwrap_or(false);
+        return Ok(if launched { "installer" } else { "permission" }.to_string());
     }
-    #[cfg(target_os = "macos")]
+
+    #[cfg(all(desktop, not(any(target_os = "macos", target_os = "linux"))))]
+    {
+        let _ = (&app, &http);
+        return Err("L'installazione automatica non è disponibile su questo sistema.".to_string());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         use std::process::{Command, Stdio};
         let exe = std::env::current_exe().map_err(|e| format!("Percorso app non disponibile: {e}"))?;
-        let bundle = exe
-            .ancestors()
-            .find(|p| p.extension().map(|e| e == "app").unwrap_or(false))
-            .map(|p| p.to_path_buf())
-            .ok_or_else(|| "L'app non è in un pacchetto .app: aggiorna manualmente.".to_string())?;
-        let dmg = PathBuf::from(download_update(app.clone(), state).await?);
         let work = std::env::temp_dir().join(format!("rommat-update-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
-        let mount = work.join("mnt");
-        let staged = work.join("ROMMAT TV.app");
-        std::fs::create_dir_all(&mount).map_err(|e| format!("Cartella temporanea non creata: {e}"))?;
-        let attach = Command::new("hdiutil")
-            .args(["attach", "-nobrowse", "-readonly", "-noverify", "-mountpoint"])
-            .arg(&mount)
-            .arg(&dmg)
-            .output()
-            .map_err(|e| format!("Impossibile aprire il DMG: {e}"))?;
-        if !attach.status.success() {
-            return Err("Il DMG scaricato non si apre.".to_string());
+        let target: PathBuf;
+        let script: &str;
+        let staged: PathBuf;
+
+        #[cfg(target_os = "macos")]
+        {
+            let bundle = exe
+                .ancestors()
+                .find(|p| p.extension().map(|e| e == "app").unwrap_or(false))
+                .map(|p| p.to_path_buf())
+                .ok_or_else(|| "L'app non è in un pacchetto .app: aggiorna manualmente.".to_string())?;
+            let (dmg, _) = fetch_update_file(&http, &work).await?;
+            let mount = work.join("mnt");
+            staged = work.join("ROMMAT TV.app");
+            std::fs::create_dir_all(&mount).map_err(|e| format!("Cartella temporanea non creata: {e}"))?;
+            let attach = Command::new("hdiutil")
+                .args(["attach", "-nobrowse", "-readonly", "-noverify", "-mountpoint"])
+                .arg(&mount)
+                .arg(&dmg)
+                .output()
+                .map_err(|e| format!("Impossibile aprire il DMG: {e}"))?;
+            if !attach.status.success() {
+                return Err("Il DMG scaricato non si apre.".to_string());
+            }
+            let found = std::fs::read_dir(&mount)
+                .ok()
+                .and_then(|rd| rd.flatten().map(|e| e.path()).find(|p| p.extension().map(|e| e == "app").unwrap_or(false)));
+            let copied = match &found {
+                Some(src) => Command::new("ditto").arg(src).arg(&staged).status().map(|s| s.success()).unwrap_or(false),
+                None => false,
+            };
+            let _ = Command::new("hdiutil").args(["detach", "-force"]).arg(&mount).status();
+            let _ = std::fs::remove_file(&dmg);
+            if !copied {
+                return Err("Il DMG non contiene l'app o la copia è fallita.".to_string());
+            }
+            let writable = bundle
+                .parent()
+                .map(|d| {
+                    let probe = d.join(".rommat-write-test");
+                    let ok = std::fs::write(&probe, b"").is_ok();
+                    let _ = std::fs::remove_file(&probe);
+                    ok
+                })
+                .unwrap_or(false);
+            target = if writable { bundle } else { PathBuf::from("/Applications/ROMMAT TV.app") };
+            script = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.3; done; rm -rf "$3" && ditto "$2" "$3" && xattr -cr "$3"; rm -rf "$4"; open "$3""#;
         }
-        let found = std::fs::read_dir(&mount)
-            .ok()
-            .and_then(|rd| rd.flatten().map(|e| e.path()).find(|p| p.extension().map(|e| e == "app").unwrap_or(false)));
-        let copied = match &found {
-            Some(src) => Command::new("ditto").arg(src).arg(&staged).status().map(|s| s.success()).unwrap_or(false),
-            None => false,
-        };
-        let _ = Command::new("hdiutil").args(["detach", "-force"]).arg(&mount).status();
-        let _ = std::fs::remove_file(&dmg);
-        if !copied {
-            return Err("Il DMG non contiene l'app o la copia è fallita.".to_string());
+
+        #[cfg(target_os = "linux")]
+        {
+            let dir = exe.parent().ok_or_else(|| "Cartella dell'app non trovata.".to_string())?;
+            let probe = dir.join(".rommat-write-test");
+            if std::fs::write(&probe, b"").is_err() {
+                return Err("L'app si trova in una cartella protetta: scarica il pacchetto dalla release e sostituiscila a mano.".to_string());
+            }
+            let _ = std::fs::remove_file(&probe);
+            let (tgz, _) = fetch_update_file(&http, &work).await?;
+            let extract = work.join("x");
+            std::fs::create_dir_all(&extract).map_err(|e| format!("Cartella temporanea non creata: {e}"))?;
+            let ok = Command::new("tar")
+                .arg("xzf")
+                .arg(&tgz)
+                .arg("-C")
+                .arg(&extract)
+                .arg("rommat-tv")
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            staged = extract.join("rommat-tv");
+            if !ok || !staged.exists() {
+                return Err("Il pacchetto scaricato non contiene l'app.".to_string());
+            }
+            target = exe.clone();
+            script = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.3; done; cp "$2" "$3.new" && chmod 755 "$3.new" && mv -f "$3.new" "$3"; rm -rf "$4"; exec "$3""#;
         }
-        let writable = bundle
-            .parent()
-            .map(|d| {
-                let probe = d.join(".rommat-write-test");
-                let ok = std::fs::write(&probe, b"").is_ok();
-                let _ = std::fs::remove_file(&probe);
-                ok
-            })
-            .unwrap_or(false);
-        let target = if writable { bundle } else { PathBuf::from("/Applications/ROMMAT TV.app") };
+
         Command::new("sh")
             .arg("-c")
-            .arg(r#"while kill -0 "$1" 2>/dev/null; do sleep 0.3; done; rm -rf "$3" && ditto "$2" "$3" && xattr -cr "$3"; rm -rf "$4"; open "$3""#)
+            .arg(script)
             .arg("sh")
             .arg(std::process::id().to_string())
             .arg(&staged)
@@ -1743,7 +1825,7 @@ async fn install_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>
             .spawn()
             .map_err(|e| format!("Impossibile avviare l'installazione: {e}"))?;
         app.exit(0);
-        Ok(())
+        Ok("restart".to_string())
     }
 }
 

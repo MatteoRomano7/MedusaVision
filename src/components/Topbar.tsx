@@ -1,4 +1,4 @@
-import { RefreshCw, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useApp } from "../lib/store";
 import { cx } from "../lib/format";
 import type { View } from "../lib/types";
@@ -35,8 +35,6 @@ export function Topbar() {
   const playlist = useApp((s) => s.playlist);
   const favorites = useApp((s) => s.favorites);
   const profile = useApp((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? null);
-  const syncing = useApp((s) => s.syncing);
-  const syncProfile = useApp((s) => s.syncProfile);
   const setPalette = useApp((s) => s.setPalette);
   const downloads = useApp((s) => s.downloads);
   const resume = useApp((s) => s.resume);
@@ -111,20 +109,6 @@ export function Topbar() {
             )}
           </div>
         )}
-
-        {view !== "settings" && profile && (
-          <button
-            type="button"
-            onClick={() => void syncProfile()}
-            disabled={syncing}
-            title="Sincronizza la sorgente"
-            className="flex h-10 items-center gap-2 rounded-xl border border-white/[.08] bg-white/[.04] px-3.5 text-[12.5px] font-medium text-white/85 transition hover:border-gold/30 hover:text-gold disabled:opacity-50"
-          >
-            <RefreshCw className={cx("h-4 w-4", syncing && "spin")} />
-            {syncing ? "Sincronizzo…" : "Sincronizza"}
-          </button>
-        )}
-
         <button
           type="button"
           onClick={() => setPalette(true)}

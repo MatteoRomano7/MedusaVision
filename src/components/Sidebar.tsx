@@ -16,11 +16,13 @@ import {
   Settings,
   Star,
   Tv,
+  X,
 } from "lucide-react";
 import { Logo } from "./Logo";
 import { useApp } from "../lib/store";
 import { cx } from "../lib/format";
-import type { View } from "../lib/types";
+import type { UpdateInfo, View } from "../lib/types";
+import { api, errText } from "../lib/api";
 import { version as appVersion } from "../../package.json";
 
 const NAV: Array<{ view: View; label: string; icon: typeof Home; countKey?: "live" | "movies" | "series" | "fav" | "downloads" | "recent" }> = [
@@ -51,6 +53,43 @@ export function Sidebar() {
   const setPalette = useApp((s) => s.setPalette);
   const syncProfile = useApp((s) => s.syncProfile);
   const syncing = useApp((s) => s.syncing);
+
+  const toast = useApp((s) => s.toast);
+  const [checkingApp, setCheckingApp] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [appNote, setAppNote] = useState<{ text: string; info?: UpdateInfo } | null>(null);
+
+  const checkApp = async () => {
+    if (checkingApp || installing) return;
+    setCheckingApp(true);
+    setAppNote(null);
+    try {
+      const info = await api.checkUpdate();
+      setAppNote(
+        info.hasUpdate
+          ? { text: `Disponibile la versione ${info.latestVersion} (hai la ${info.currentVersion}).`, info }
+          : { text: `Hai già l'ultima versione (${info.currentVersion}).` },
+      );
+    } catch (e) {
+      setAppNote({ text: errText(e) });
+    } finally {
+      setCheckingApp(false);
+    }
+  };
+
+  const installApp = async () => {
+    if (installing) return;
+    setInstalling(true);
+    try {
+      const res = await api.installUpdate();
+      if (res === "installer") toast("success", "Conferma l'installazione nella schermata di Android.");
+      else if (res === "permission") toast("info", "Consenti a ROMMAT TV di installare app, poi riprova.");
+      if (res !== "restart") setInstalling(false);
+    } catch (e) {
+      setAppNote({ text: errText(e) });
+      setInstalling(false);
+    }
+  };
 
   const active = profiles.find((p) => p.id === activeId) ?? null;
   const [open, setOpen] = useState(false);
@@ -124,6 +163,20 @@ export function Sidebar() {
               ))}
             </div>
             <div className="my-1.5 h-px bg-white/[.07]" />
+            {active && (
+              <button
+                type="button"
+                disabled={syncing}
+                onClick={() => {
+                  setOpen(false);
+                  void syncProfile();
+                }}
+                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[12.5px] text-white/85 transition hover:bg-white/[.07] disabled:opacity-50"
+              >
+                <RefreshCw className={cx("h-3.5 w-3.5", syncing && "spin")} />
+                {syncing ? "Sincronizzo…" : "Aggiorna playlist"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -210,18 +263,41 @@ export function Sidebar() {
         >
           <Settings className="h-[17px] w-[17px]" /> Impostazioni
         </button>
-        <div className="flex items-center justify-between px-3 pt-1 text-[10px] text-mute/45">
+        <div className="relative flex items-center justify-between px-3 pt-1 text-[10px] text-mute/45">
           <span>ROMMAT TV {appVersion}</span>
-          {active && (
-            <button
-              type="button"
-              onClick={() => void syncProfile()}
-              disabled={syncing}
-              title="Sincronizza la sorgente"
-              className="rounded-md p-1 text-mute/60 transition hover:bg-white/[.07] hover:text-gold disabled:opacity-50"
-            >
-              <RefreshCw className={cx("h-3.5 w-3.5", syncing && "spin")} />
-            </button>
+          <button
+            type="button"
+            onClick={() => void checkApp()}
+            disabled={checkingApp || installing}
+            title="Cerca aggiornamenti dell'app"
+            className="rounded-md p-1 text-mute/60 transition hover:bg-white/[.07] hover:text-gold disabled:opacity-50"
+          >
+            <RefreshCw className={cx("h-3.5 w-3.5", (checkingApp || installing) && "spin")} />
+          </button>
+          {appNote && (
+            <div className="anim-pop absolute bottom-full left-0 right-0 z-40 mb-2 rounded-2xl border border-white/10 bg-[#14141f] p-3 text-[11.5px] leading-relaxed text-white/85 shadow-2xl shadow-black/70">
+              <div className="flex items-start gap-2">
+                {appNote.info?.hasUpdate ? (
+                  <Download className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold" />
+                ) : (
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                )}
+                <span className="min-w-0 flex-1">{appNote.text}</span>
+                <button type="button" onClick={() => setAppNote(null)} aria-label="Chiudi" className="text-mute hover:text-white">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {appNote.info?.hasUpdate && appNote.info.assetName && (
+                <button
+                  type="button"
+                  onClick={() => void installApp()}
+                  disabled={installing}
+                  className="btn-gold mt-2.5 w-full rounded-xl px-3 py-2 text-[12px] font-semibold disabled:opacity-60"
+                >
+                  {installing ? "Scarico e installo…" : "Installa aggiornamento"}
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>

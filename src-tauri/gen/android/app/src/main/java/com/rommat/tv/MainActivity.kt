@@ -38,4 +38,28 @@ class MainActivity : TauriActivity() {
       // Nessun browser disponibile: l'utente può aprire il link da un altro dispositivo.
     }
   }
+
+  /** Apre l'installer di sistema con l'APK scaricato. false = serve prima il permesso "app sconosciute". */
+  fun installApk(path: String): Boolean {
+    return try {
+      if (!packageManager.canRequestPackageInstalls()) {
+        val settings = android.content.Intent(
+          android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+          android.net.Uri.parse("package:$packageName"),
+        )
+        settings.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(settings)
+        false
+      } else {
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", java.io.File(path))
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+        intent.setDataAndType(uri, "application/vnd.android.package-archive")
+        intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+        true
+      }
+    } catch (_: Exception) {
+      false
+    }
+  }
 }
