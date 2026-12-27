@@ -66,7 +66,7 @@ export function MoviesView() {
         noteText="I film si possono anche scaricare per la visione offline."
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="lg:hidden">
+        <div className="md:hidden">
           <GroupChips groups={groups} active={group} onChange={setGroup} total={movies.length} />
         </div>
         {filtered.length === 0 ? (

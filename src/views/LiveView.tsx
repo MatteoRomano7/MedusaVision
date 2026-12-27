@@ -61,7 +61,7 @@ export function LiveView() {
         noteText="Sincronizza la sorgente per aggiornare l'elenco."
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="lg:hidden">
+        <div className="md:hidden">
           <GroupChips groups={groups} active={group} onChange={setGroup} total={live.length} />
         </div>
         {filtered.length === 0 ? (

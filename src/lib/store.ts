@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api, errText, isTauri, type DownloadInput } from "./api";
-import { lsGet, lsSet } from "./format";
+import { lsGet, lsSet, sanitizePlaylist } from "./format";
 import type {
   Channel,
   DownloadItem,
@@ -222,8 +222,9 @@ export const useApp = create<AppStore>((set, get) => {
     });
     stopDlPolling();
     try {
-      const [playlist, favorites] = await Promise.all([api.getPlaylist(id), api.getFavorites(id)]);
+      const [rawPlaylist, favorites] = await Promise.all([api.getPlaylist(id), api.getFavorites(id)]);
       if (get().activeProfileId !== id) return;
+      const playlist = sanitizePlaylist(rawPlaylist);
       set({ playlist, favorites: normalizeFav(favorites), ready: true });
       void get().loadDownloads();
       if (!playlist) {
@@ -297,7 +298,8 @@ export const useApp = create<AppStore>((set, get) => {
     if (!target || get().syncing) return;
     set({ syncing: true });
     try {
-      const pl = await api.syncProfile(target);
+      const rawPl = await api.syncProfile(target);
+      const pl = sanitizePlaylist(rawPl) ?? rawPl;
       const profiles = await api.listProfiles();
       set({ profiles });
       if (get().activeProfileId === target) {

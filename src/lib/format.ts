@@ -1,5 +1,5 @@
 import clsx, { type ClassValue } from "clsx";
-import type { EpgProgram } from "./types";
+import type { EpgProgram, Playlist } from "./types";
 
 export const cx = (...inputs: ClassValue[]) => clsx(inputs);
 
@@ -8,6 +8,23 @@ export function fold(s: string): string {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
+}
+
+/** Categorie per adulti da non mostrare mai nell'interfaccia. */
+export function isHiddenGroup(group?: string | null): boolean {
+  return fold(group ?? "").includes("xxx");
+}
+
+/** Rimuove canali, film e serie appartenenti a categorie XXX. */
+export function sanitizePlaylist(pl: Playlist | null): Playlist | null {
+  if (!pl) return pl;
+  const keep = (x: { group: string }) => !isHiddenGroup(x.group);
+  return {
+    ...pl,
+    live: pl.live.filter(keep),
+    movies: pl.movies.filter(keep),
+    series: pl.series.filter(keep),
+  };
 }
 
 export function fmtClock(sec: number): string {

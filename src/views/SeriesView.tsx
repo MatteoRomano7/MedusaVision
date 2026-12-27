@@ -83,7 +83,7 @@ function SeriesGrid() {
         noteText="Apri una serie per vedere stagioni ed episodi."
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="lg:hidden">
+        <div className="md:hidden">
           <GroupChips groups={groups} active={group} onChange={setGroup} total={series.length} />
         </div>
         {filtered.length === 0 ? (

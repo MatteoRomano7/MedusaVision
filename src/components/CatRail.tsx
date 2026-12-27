@@ -30,7 +30,7 @@ export function CatRail({
   noteText?: string;
 }) {
   return (
-    <aside className="hidden w-[212px] shrink-0 flex-col border-r border-white/[.05] bg-ink2/40 px-3.5 pb-4 pt-5 lg:flex">
+    <aside className="hidden w-[176px] shrink-0 flex-col border-r border-white/[.05] bg-ink2/40 px-2.5 pb-4 pt-5 md:flex xl:w-[212px] xl:px-3.5">
       <div className="px-1.5">
         {eyebrow && (
           <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-gold/75">{eyebrow}</div>
