@@ -17,6 +17,7 @@ import { GuideView } from "./views/GuideView";
 import { MultiView } from "./views/MultiView";
 import { SettingsView } from "./views/SettingsView";
 import { useApp } from "./lib/store";
+import { useTvNavigation } from "./lib/tvnav";
 
 function CurrentView() {
   const view = useApp((s) => s.view);
@@ -56,6 +57,7 @@ function Splash() {
 }
 
 export default function App() {
+  useTvNavigation();
   const ready = useApp((s) => s.ready);
   const bootError = useApp((s) => s.bootError);
   const profileCount = useApp((s) => s.profiles.length);
@@ -131,11 +133,11 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#07070c] text-white">
+    <div data-dpad-scope="app" className="flex h-screen w-screen overflow-hidden bg-[#07070c] text-white">
       <Sidebar />
       <div className="relative flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="relative min-h-0 flex-1 overflow-hidden">
+        <main data-dpad-scope="main" className="relative min-h-0 flex-1 overflow-hidden">
           <CurrentView />
         </main>
       </div>

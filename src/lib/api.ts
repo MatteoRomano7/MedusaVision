@@ -40,6 +40,7 @@ export const api = {
   checkUpdate: () => invoke<UpdateInfo>("check_update"),
   downloadUpdate: () => invoke<string>("download_update"),
   openRelease: (url: string) => invoke<void>("open_release", { url }),
+  quitApp: () => invoke<void>("quit_app"),
 };
 
 export function isTauri(): boolean {

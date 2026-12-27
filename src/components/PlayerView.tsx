@@ -34,6 +34,7 @@ import { useApp } from "../lib/store";
 import { api, errText } from "../lib/api";
 import { cx } from "../lib/format";
 import type { Channel } from "../lib/types";
+import { isAndroidDevice, isTvDevice, preferredEngine } from "../lib/tv";
 import { Art } from "./Art";
 import { EpgSchedule } from "./EpgSchedule";
 import { NowOnAir } from "../views/GuideView";
@@ -83,6 +84,9 @@ export function PlayerView() {
   const guideChannel = useApp((s) => s.guideChannel);
   const toast = useApp((s) => s.toast);
 
+  const isTv = isTvDevice();
+  const isAndroid = isAndroidDevice();
+  const rootRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLElement>(null);
@@ -112,6 +116,9 @@ export function PlayerView() {
   const prevVolRef = useRef(1);
   const timeRef = useRef(0);
   const hideTimer = useRef<number | null>(null);
+  const showControlsRef = useRef(true);
+  const pokeRef = useRef<() => void>(() => {});
+  showControlsRef.current = showControls;
 
   const playerId = player?.id;
   const playerUrl = player?.url;
@@ -157,7 +164,7 @@ export function PlayerView() {
         const c = await client.attach(el, {
           source: { uri: playerUrl },
           backend: "tauri",
-          backendOptions: { tauri: { engine: "mpv" } },
+          backendOptions: { tauri: { engine: preferredEngine() } },
           controlRegions: controlsRef.current ? [controlsRef.current] : undefined,
         });
         if (cancelled) {
@@ -505,7 +512,35 @@ export function PlayerView() {
       }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (paletteOpen || modal || guideChannel) return;
-      if (e.key === " " || e.code === "Space") {
+      if (isTv && e.key === "MediaRewind") {
+        e.preventDefault();
+        seekByRef.current(-SKIP_SECONDS);
+        return;
+      }
+      if (isTv && e.key === "MediaFastForward") {
+        e.preventDefault();
+        seekByRef.current(SKIP_SECONDS);
+        return;
+      }
+      if (e.key === " " || e.code === "Space" || e.key === "Enter" || e.code === "NumpadEnter") {
+        if (isTv) {
+          if (!showControlsRef.current) {
+            e.preventDefault();
+            pokeRef.current();
+            return;
+          }
+          const active = document.activeElement as HTMLElement | null;
+          if (
+            active &&
+            active.closest("[data-dpad-scope='player']") &&
+            active.matches("button, select, a")
+          ) {
+            return;
+          }
+        }
+        e.preventDefault();
+        void togglePlayRef.current();
+      } else if (e.key === "MediaPlayPause" || e.key === "MediaPlay" || e.key === "MediaPause") {
         e.preventDefault();
         void togglePlayRef.current();
       } else if (e.key === "f" || e.key === "F") {
@@ -517,10 +552,20 @@ export function PlayerView() {
       } else if (e.key === "m" || e.key === "M") {
         e.preventDefault();
         toggleMuteRef.current();
+      } else if (
+        isTv &&
+        !showControlsRef.current &&
+        (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown")
+      ) {
+        // Qualsiasi freccia, a controlli nascosti, li riporta in primo piano.
+        e.preventDefault();
+        pokeRef.current();
       } else if (e.key === "ArrowLeft" || e.code === "ArrowLeft") {
+        if (isTv) return;
         e.preventDefault();
         seekByRef.current(-SKIP_SECONDS);
       } else if (e.key === "ArrowRight" || e.code === "ArrowRight") {
+        if (isTv) return;
         e.preventDefault();
         seekByRef.current(SKIP_SECONDS);
       }
@@ -540,6 +585,7 @@ export function PlayerView() {
       }, 3200);
     }
   }, [playing]);
+  pokeRef.current = poke;
 
   useEffect(() => {
     if (hideTimer.current) window.clearTimeout(hideTimer.current);
@@ -552,6 +598,62 @@ export function PlayerView() {
       if (hideTimer.current) window.clearTimeout(hideTimer.current);
     };
   }, [playing, tracksOpen, poke]);
+
+  // Sul telecomando il fuoco si sposta sul pulsante di recupero quando compare un errore.
+  useEffect(() => {
+    if (!isTv || !error) return;
+    const timer = window.setTimeout(() => {
+      const el = rootRef.current?.querySelector<HTMLElement>("[data-dpad-error-primary]");
+      el?.focus({ preventScroll: true });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [error, isTv, reloadKey]);
+
+  // A fine caricamento sposta il fuoco dal fallback "Chiudi" al pulsante play/pausa,
+  // che durante l'attesa è disabilitato e quindi non può essere il fuoco iniziale.
+  useEffect(() => {
+    if (!isTv || !playerId || attaching || waiting || error) return;
+    const root = rootRef.current;
+    if (!root) return;
+    const play = root.querySelector<HTMLElement>("[data-dpad-autofocus]");
+    if (!play || (play as HTMLButtonElement).disabled) return;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active.closest("[data-dpad-scope='player']") && active !== play) {
+      const label = `${active.getAttribute("aria-label") ?? ""} ${active.textContent ?? ""}`;
+      if (!/Chiudi/i.test(label)) return;
+    }
+    const timer = window.setTimeout(() => {
+      play.setAttribute("data-dpad-focus", "");
+      play.focus({ preventScroll: true });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [attaching, waiting, error, isTv, playerId]);
+
+  // Mantiene visibili i controlli mentre il fuoco si sposta tra i pulsanti del player.
+  useEffect(() => {
+    if (!isTv || !playerId) return;
+    const root = rootRef.current;
+    if (!root) return;
+    const onFocus = (e: FocusEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-dpad-scope='player']")) pokeRef.current();
+    };
+    root.addEventListener("focusin", onFocus);
+    return () => root.removeEventListener("focusin", onFocus);
+  }, [isTv, playerId]);
+
+  // Il tasto Indietro del telecomando chiude prima il pannello tracce, se aperto.
+  useEffect(() => {
+    if (!isTv) return;
+    const onBack = (e: Event) => {
+      if (tracksOpen) {
+        e.preventDefault();
+        setTracksOpen(false);
+      }
+    };
+    window.addEventListener("rommat:back", onBack);
+    return () => window.removeEventListener("rommat:back", onBack);
+  }, [isTv, tracksOpen]);
 
   if (!player) return null;
 
@@ -566,8 +668,12 @@ export function PlayerView() {
   const anySubSelected = subTracks.some((t) => t.selected);
 
   return (
-    <div className={cx("fixed inset-0 z-[50] flex flex-col text-white", isPip ? "bg-black" : "bg-[#07070c]")}>
-      <div className={cx("min-h-0 flex-1", !isPip && "flex flex-col lg:flex-row")}>
+    <div
+      ref={rootRef}
+      data-dpad-scope="player"
+      className={cx("fixed inset-0 z-[50] flex flex-col text-white", isPip ? "bg-black" : "bg-[#07070c]")}
+    >
+      <div className={cx("min-h-0 flex-1", !isPip && "flex flex-col", !isPip && !isTv && "lg:flex-row")}>
         {/* Area video */}
         <section
           ref={stageRef}
@@ -773,6 +879,7 @@ export function PlayerView() {
                     <button
                       type="button"
                       onClick={() => setReloadKey((k) => k + 1)}
+                      data-dpad-error-primary="true"
                       className="btn-gold inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold"
                     >
                       <RotateCcw className="h-4 w-4" /> Riprova
@@ -839,6 +946,7 @@ export function PlayerView() {
                     type="button"
                     onClick={() => void togglePlay()}
                     disabled={busy}
+                    data-dpad-autofocus={isTv ? "true" : undefined}
                     title={playing ? "Pausa (Spazio)" : "Riprendi (Spazio)"}
                     aria-label={playing ? "Pausa" : "Riprendi"}
                     className="btn-gold grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:scale-[1.04] disabled:cursor-not-allowed"
@@ -949,15 +1057,17 @@ export function PlayerView() {
                       )}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => void togglePip()}
-                      title="Picture-in-picture (P)"
-                      aria-label="Picture-in-picture"
-                      className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[.08] bg-white/[.05] text-white/85 transition hover:bg-white/[.12] hover:text-white"
-                    >
-                      <PictureInPicture2 className="h-[18px] w-[18px]" />
-                    </button>
+                    {!isAndroid && (
+                      <button
+                        type="button"
+                        onClick={() => void togglePip()}
+                        title="Picture-in-picture (P)"
+                        aria-label="Picture-in-picture"
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[.08] bg-white/[.05] text-white/85 transition hover:bg-white/[.12] hover:text-white"
+                      >
+                        <PictureInPicture2 className="h-[18px] w-[18px]" />
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -1050,8 +1160,8 @@ export function PlayerView() {
           </div>
         </section>
 
-        {/* Pannello informazioni: nascosto a schermo intero e in PiP */}
-        {!isFs && !isPip && (
+        {/* Pannello informazioni: nascosto su TV, a schermo intero e in PiP */}
+        {!isTv && !isFs && !isPip && (
           <aside className="no-scrollbar flex max-h-[42vh] w-full shrink-0 flex-col gap-4 overflow-y-auto border-t border-white/[.07] bg-[#0b0b13] px-5 py-5 lg:max-h-none lg:w-[360px] lg:border-l lg:border-t-0">
           <div className="flex items-center gap-3.5">
             <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-white/[.08] bg-gradient-to-br from-white/[.07] to-transparent p-1.5">

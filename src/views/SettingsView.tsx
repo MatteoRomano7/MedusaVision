@@ -20,6 +20,7 @@ import { useApp } from "../lib/store";
 import { cx, fmtDate, initials } from "../lib/format";
 import type { Profile, UpdateInfo } from "../lib/types";
 import { api, errText } from "../lib/api";
+import { isAndroidDevice } from "../lib/tv";
 
 function safeHost(url?: string | null): string {
   if (!url) return "";
@@ -51,6 +52,7 @@ export function SettingsView() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const isAndroid = isAndroidDevice();
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
@@ -287,7 +289,9 @@ export function SettingsView() {
                 )}
               </div>
               <p className="mt-1.5 max-w-[520px] text-[12px] leading-relaxed text-mute">
-                Controlla su GitHub se è disponibile una nuova release e scarica il pacchetto per questo sistema.
+                {isAndroid
+                  ? "Controlla su GitHub se è disponibile una nuova release; su Android TV scarichi e installi l'APK dalla pagina release."
+                  : "Controlla su GitHub se è disponibile una nuova release e scarica il pacchetto per questo sistema."}
               </p>
             </div>
             <GhostButton
@@ -345,7 +349,7 @@ export function SettingsView() {
                 </div>
               </div>
               <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                {updateInfo.assetName && (
+                {updateInfo.assetName && !isAndroid && (
                   <button
                     type="button"
                     onClick={() => void downloadUpdate()}
@@ -367,6 +371,11 @@ export function SettingsView() {
                 >
                   <ExternalLink className="h-3.5 w-3.5" /> Apri release su GitHub
                 </button>
+                {isAndroid && (
+                  <span className="self-center text-[11px] text-mute">
+                    Scarica l'APK universale e installalo su Fire TV.
+                  </span>
+                )}
               </div>
               {downloadedPath && (
                 <div className="mt-3 flex items-start gap-2 rounded-lg border border-emerald-400/20 bg-emerald-400/[.07] px-3 py-2.5 text-[11.5px] leading-relaxed text-emerald-100/90">

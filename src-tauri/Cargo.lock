@@ -2765,9 +2765,10 @@ dependencies = [
 
 [[package]]
 name = "rommat-tv"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
+ "jni",
  "keyring",
  "quick-xml 0.37.5",
  "reqwest 0.12.28",

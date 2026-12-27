@@ -71,7 +71,7 @@ export function Topbar() {
 
       <div className="flex items-center gap-2.5">
         {showSearch && (
-          <div className="relative">
+          <div className="relative hidden lg:block">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mute/70" />
             <input
               id="rommat-search"
@@ -115,7 +115,7 @@ export function Topbar() {
           className="flex h-10 items-center gap-2 rounded-xl border border-gold/25 bg-gold/[.08] px-3.5 text-[12.5px] font-medium text-gold2 transition hover:bg-gold/[.15]"
         >
           <span>Comandi</span>
-          <kbd className="rounded-md border border-gold/25 bg-black/30 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-gold/90">Ctrl K</kbd>
+          <kbd className="hidden rounded-md border border-gold/25 bg-black/30 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-gold/90 lg:inline-block">Ctrl K</kbd>
         </button>
       </div>
     </header>

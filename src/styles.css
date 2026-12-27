@@ -201,3 +201,13 @@ button:focus {
   object-fit: contain;
   background: transparent;
 }
+
+
+/* Focus visibile per la navigazione da telecomando (TV Android). */
+[data-dpad-focus] {
+  outline: 2px solid #ffe0ae !important;
+  outline-offset: -3px !important;
+  box-shadow:
+    inset 0 0 0 3px rgba(246, 193, 119, 0.22),
+    0 0 26px rgba(246, 193, 119, 0.34) !important;
+}

@@ -1,6 +1,6 @@
 [package]
 name = "rommat-tv"
-version = "0.1.1"
+version = "0.2.0"
 description = "ROMMAT TV: IPTV player con M3U, Xtream Codes, EPG e player integrato"
 authors = ["memphis"]
 edition = "2021"
@@ -33,6 +33,10 @@ tauri-plugin-video = { version = "0.3", default-features = false, features = ["m
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
 tauri-plugin-video = { version = "0.3", default-features = false }
+
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-video = { version = "0.3", default-features = false }
+jni = "0.21"
 
 [profile.release]
 codegen-units = 1

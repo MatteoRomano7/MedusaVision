@@ -1,6 +1,6 @@
 # ROMMAT TV
 
-Player IPTV desktop per Linux e macOS con interfaccia scura e dettagli oro: playlist **M3U**, portali **Xtream Codes**, guida **EPG** (XMLTV e Xtream), **preferiti**, cronologia e player video **integrato nella stessa finestra** (libmpv via `tauri-plugin-video`), con **mini player PiP** sempre in primo piano, **multistream fino a 4 canali** affiancati e controllo aggiornamenti dalle release GitHub.
+Player IPTV per **Linux**, **macOS** e **Fire TV / Android TV** con interfaccia scura e dettagli oro: playlist **M3U**, portali **Xtream Codes**, guida **EPG** (XMLTV e Xtream), **preferiti**, cronologia e player video **integrato nella stessa finestra**, con **mini player PiP** sempre in primo piano sul desktop, **multistream fino a 4 canali** affiancati e controllo aggiornamenti dalle release GitHub.
 
 > Usa ROMMAT TV solo con abbonamenti e sorgenti che hai il diritto di riprodurre.
 
@@ -43,6 +43,33 @@ L'app pronta si copia in `/Applications` (oppure `~/Applications` se l'utente no
 3. Salva: ROMMAT TV sincronizza subito canali live, film e serie.
 4. I dati compaiono in **Home**, **Canali live**, **Film** e **Serie TV**. La guida EPG è nelle viste **Guida** e nel pannello laterale del player; la stella aggiunge elementi a **Preferiti**.
 
+## Fire TV / Android TV
+
+Su Fire TV e dispositivi Android TV (Android 7 o successivo, API 24+) ROMMAT TV usa il player **Media3/MediaCodec** nativo e la navigazione con il **telecomando**:
+
+- **Frecce**: spostano il fuoco evidenziato tra voci, card e controlli.
+- **OK / Seleziona**: apre la voce o il canale; nel player con i controlli nascosti fa comparire i comandi, con i controlli visibili attiva il controllo selezionato.
+- **Play/Pausa** e **Riavvolgi / Avanti**: pausa e salti di 15 secondi.
+- **Indietro**: chiude, nell'ordine, pannelli e modali, il player, la vista corrente; dalla schermata iniziale chiude l'app.
+
+L'APK è **universale** (`arm64-v8a` + `armeabi-v7a`) e si installa anche sul Fire TV Stick. Dalla schermata **Impostazioni → Aggiornamenti** su Android TV viene indicato l'APK della release più recente e il pulsante apre la pagina GitHub nel browser di sistema per scaricarlo e installarlo.
+
+Per installare da computer con ADB:
+
+```bash
+adb install -r ROMMAT-TV-v0.2.0-android-universal.apk
+```
+
+### Build Android
+
+Servono JDK 17, Android SDK (piattaforma 36, build-tools 36), NDK 27 e i target Rust `armv7-linux-androideabi` e `aarch64-linux-android`. Il progetto Android generato è in `src-tauri/gen/android/`; la firma release legge `src-tauri/gen/android/keystore.properties` (ignorato da Git, insieme al keystore, che va conservato fuori dal repository).
+
+```bash
+npx tauri android build --apk --ci --target armv7 aarch64
+```
+
+L'APK firmato viene creato in `src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk`.
+
 ## Scorciatoie
 
 | Tasto | Azione |
@@ -56,7 +83,7 @@ L'app pronta si copia in `/Applications` (oppure `~/Applications` se l'utente no
 | `P` | Mini player PiP / torna al player |
 | `←` / `→` | Indietro / avanti di 15 secondi (contenuti on demand e con durata) |
 
-Nel player sono disponibili anche velocità di riproduzione, tracce audio e sottotitoli, adatta/riempi/estendi, barra di avanzamento VOD, salti di 15 secondi (anche con i tasti freccia sinistra/destra), mini player PiP ridimensionabile e trascinabile (anche dagli angoli) e chiusura.
+Nel player sono disponibili anche velocità di riproduzione, tracce audio e sottotitoli, adatta/riempi/estendi, barra di avanzamento VOD, salti di 15 secondi (anche con i tasti freccia sinistra/destra), mini player PiP ridimensionabile e trascinabile (anche dagli angoli) e chiusura. Su Fire TV / Android TV il telecomando sostituisce mouse e scorciatoie da tastiera; il PiP e il pannello informazioni non sono mostrati.
 
 ## Cosa include
 
@@ -67,16 +94,17 @@ Nel player sono disponibili anche velocità di riproduzione, tracce audio e sott
 - **Preferiti**: stella su canali, film e serie, con viste dedicate e filtro di ricerca.
 - **Player integrato**: stream live e VOD nella stessa finestra, con pannello laterale “In onda”, controlli in sovrimpressione e auto-hide.
 - **Multistream**: fino a 4 flussi contemporanei in griglia (1, 2 o 4 riquadri), con URL diretto o risoluzione del flusso, pausa, muto e chiusura indipendenti per riquadro.
-- **Aggiornamenti**: verifica della release più recente su GitHub senza autenticazione, download del pacchetto adatto a Linux x86_64 o macOS arm64 nella cartella Download e link alla pagina della release.
+- **Aggiornamenti**: verifica della release più recente su GitHub senza autenticazione, download del pacchetto adatto a Linux x86_64 o macOS arm64 nella cartella Download (su Android TV viene indicato l'APK e si apre la pagina release nel browser) e link alla pagina della release.
 - **Command palette**: navigazione completa con tastiera e mouse, ricerca a due livelli (sezioni e risultati del catalogo).
 - **Stati di errore leggibili** in italiano: server non raggiungibile, playlist non valida, password mancante dal portachiavi, canale senza EPG, ecc.
 
 ## Release
 
-Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/rommat-tv/releases/latest) (`v0.1.1` e precedenti):
+Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/rommat-tv/releases/latest) (versione corrente `v0.2.0`):
 
-- **macOS Apple Silicon**: `ROMMAT-TV-v0.1.1-macOS-arm64.zip` contiene `ROMMAT TV.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
-- **Linux x86_64 (CachyOS/Arch)**: `ROMMAT-TV-v0.1.1-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./rommat-tv`.
+- **macOS Apple Silicon**: `ROMMAT-TV-v0.2.0-macOS-arm64.zip` contiene `ROMMAT TV.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
+- **Linux x86_64 (CachyOS/Arch)**: `ROMMAT-TV-v0.2.0-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./rommat-tv`.
+- **Fire TV / Android TV**: `ROMMAT-TV-v0.2.0-android-universal.apk` (universale `arm64-v8a` + `armeabi-v7a`, Android 7+). Firmato con chiave release; installazione tramite Downloader, File manager o `adb install -r`.
 
 ## Struttura
 
@@ -91,10 +119,11 @@ src-tauri/           backend Rust (Tauri 2)
   src/xtream.rs      client Xtream Codes
   src/m3u.rs         parser M3U
   src/xmltv.rs       download/cache/parser XMLTV
-  vendor/            patch locale di tauri-runtime-wry (vedi sotto)
+  gen/android/       progetto Android/Fire TV (manifest, MainActivity, firma locale ignorata)
+  vendor/            patch locali di tauri-runtime-wry e tauri-plugin-video (vedi sotto)
 ```
 
-I dati dell'utente si trovano in `$XDG_DATA_HOME/com.rommat.tv/` su Linux (di norma `~/.local/share/com.rommat.tv/`) e in `~/Library/Application Support/com.rommat.tv/` su macOS: `profiles.json`, `favorites.json`, `playlists/`, `xmltv/`. Le password non sono in questi file.
+I dati dell'utente si trovano in `$XDG_DATA_HOME/com.rommat.tv/` su Linux (di norma `~/.local/share/com.rommat.tv/`) e in `~/Library/Application Support/com.rommat.tv/` su macOS: `profiles.json`, `favorites.json`, `playlists/`, `xmltv/`. Le password non sono in questi file. Su Android i dati stanno nella cartella privata dell'app (`files/`): profili e playlist in JSON, password in `secrets/<id>` con permessi `0600`.
 
 ## Note tecniche sulle patch
 
@@ -113,4 +142,4 @@ Il backend macOS di `tauri-plugin-video` è in `src-tauri/vendor/tauri-plugin-vi
 - Controllo Rust: `cd src-tauri && cargo check`.
 - Build frontend: `npm run build`.
 
-Requisiti: Node 20+, Rust 1.92+, toolchain Tauri per Linux (WebKitGTK 4.1, GTK 3, libsoup 3, libmpv, librsvg) e un portachiavi attivo (Secret Service / KWallet) per le password Xtream.
+Requisiti desktop: Node 20+, Rust 1.92+, toolchain Tauri per Linux (WebKitGTK 4.1, GTK 3, libsoup 3, libmpv, librsvg) e un portachiavi attivo (Secret Service / KWallet) per le password Xtream. Per Android/Fire TV: JDK 17, Android SDK 36, NDK 27 e Gradle wrapper incluso nel progetto.

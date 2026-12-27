@@ -142,6 +142,7 @@ export function ProfileModal() {
       <div
         role="dialog"
         aria-modal="true"
+        data-dpad-scope="profile-modal"
         aria-label={editing ? "Modifica profilo" : "Nuovo profilo"}
         className="anim-pop relative flex max-h-[92vh] w-full max-w-[560px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#10101a] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.95)]"
       >

@@ -17,6 +17,7 @@ import { Logo } from "./Logo";
 import { useApp } from "../lib/store";
 import { cx } from "../lib/format";
 import type { View } from "../lib/types";
+import { version as appVersion } from "../../package.json";
 
 const NAV: Array<{ view: View; label: string; icon: typeof Home; countKey?: "live" | "movies" | "series" | "fav" }> = [
   { view: "home", label: "Panoramica", icon: Home },
@@ -188,7 +189,7 @@ export function Sidebar() {
           <Settings className="h-[17px] w-[17px]" /> Impostazioni
         </button>
         <div className="flex items-center justify-between px-3 pt-1 text-[10px] text-mute/45">
-          <span>ROMMAT TV 0.1</span>
+          <span>ROMMAT TV {appVersion}</span>
           {active && (
             <button
               type="button"

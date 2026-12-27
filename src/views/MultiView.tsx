@@ -17,6 +17,7 @@ import type { VideoController } from "@get-air/video";
 import { api, errText } from "../lib/api";
 import { cx } from "../lib/format";
 import { useApp } from "../lib/store";
+import { preferredEngine } from "../lib/tv";
 
 const MAX_PANES = 4;
 
@@ -85,7 +86,7 @@ function StreamPane({
             userAgent: pane.userAgent ?? undefined,
           },
           backend: "tauri",
-          backendOptions: { tauri: { engine: "mpv" } },
+          backendOptions: { tauri: { engine: preferredEngine() } },
           surfaceMode: "transparent-canvas",
         });
         if (cancelled) {

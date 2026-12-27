@@ -206,10 +206,11 @@ function SeriesDetailView() {
                   Nessun episodio disponibile per questa stagione.
                 </div>
               ) : (
-                episodes.map((ep) => (
+                episodes.map((ep, index) => (
                   <button
                     key={ep.id}
                     type="button"
+                    data-dpad-autofocus={index === 0 ? "" : undefined}
                     onClick={() => play(ep)}
                     className="group flex w-full items-center gap-4 rounded-2xl border border-white/[.06] bg-panel/50 px-4 py-3.5 text-left transition-all duration-200 hover:border-gold/30 hover:bg-panel2/90"
                   >

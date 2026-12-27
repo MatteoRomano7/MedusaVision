@@ -310,6 +310,12 @@ export function CommandPalette() {
       e.preventDefault();
       if (results.length === 0) return;
       setIdx((i) => (e.shiftKey ? (i - 1 + results.length) % results.length : (i + 1) % results.length));
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (results.length === 0) return;
+      setIdx((i) =>
+        e.key === "ArrowDown" ? (i + 1) % results.length : (i - 1 + results.length) % results.length,
+      );
     } else if (e.key === "Enter") {
       e.preventDefault();
       execute(results[idx]);

@@ -48,30 +48,59 @@ fn write_private(path: &PathBuf, value: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(not(target_os = "android"))]
+fn keyring_set(id: &str, secret: &str) -> bool {
+    match keyring::Entry::new(SERVICE, id) {
+        Ok(entry) => entry.set_password(secret).is_ok(),
+        Err(_) => false,
+    }
+}
+
+#[cfg(target_os = "android")]
+fn keyring_set(_id: &str, _secret: &str) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "android"))]
+fn keyring_get(id: &str) -> Option<String> {
+    keyring::Entry::new(SERVICE, id)
+        .ok()
+        .and_then(|entry| entry.get_password().ok())
+        .filter(|pw| !pw.is_empty())
+}
+
+#[cfg(target_os = "android")]
+fn keyring_get(_id: &str) -> Option<String> {
+    None
+}
+
+#[cfg(not(target_os = "android"))]
+fn keyring_delete(id: &str) {
+    if let Ok(entry) = keyring::Entry::new(SERVICE, id) {
+        let _ = entry.delete_credential();
+    }
+}
+
+#[cfg(target_os = "android")]
+fn keyring_delete(_id: &str) {}
+
 /// Salva la password nel portachiavi di sistema; se non disponibile usa un file
 /// privato (permessi 0600) nella cartella dati dell'app.
 pub fn set_secret(app: &AppHandle, id: &str, secret: &str) -> Result<(), String> {
-    match keyring::Entry::new(SERVICE, id) {
-        Ok(entry) if entry.set_password(secret).is_ok() => {
-            if let Ok(path) = fallback_path(app, id) {
-                let _ = fs::remove_file(path);
-            }
-            Ok(())
+    if keyring_set(id, secret) {
+        if let Ok(path) = fallback_path(app, id) {
+            let _ = fs::remove_file(path);
         }
-        _ => {
-            let path = fallback_path(app, id)?;
-            write_private(&path, secret)
-        }
+        Ok(())
+    } else {
+        let path = fallback_path(app, id)?;
+        write_private(&path, secret)
     }
 }
 
 pub fn get_secret(app: &AppHandle, id: &str) -> Result<String, String> {
-    if let Ok(entry) = keyring::Entry::new(SERVICE, id) {
-        if let Ok(pw) = entry.get_password() {
-            if !pw.is_empty() {
-                return Ok(pw);
-            }
-        }
+    if let Some(pw) = keyring_get(id) {
+        return Ok(pw);
     }
     if let Ok(path) = fallback_path(app, id) {
         if let Ok(pw) = fs::read_to_string(path) {
@@ -84,9 +113,7 @@ pub fn get_secret(app: &AppHandle, id: &str) -> Result<String, String> {
 }
 
 pub fn delete_secret(app: &AppHandle, id: &str) {
-    if let Ok(entry) = keyring::Entry::new(SERVICE, id) {
-        let _ = entry.delete_credential();
-    }
+    keyring_delete(id);
     if let Ok(path) = fallback_path(app, id) {
         let _ = fs::remove_file(path);
     }

@@ -473,6 +473,7 @@ struct PipSaved {
 #[derive(Default)]
 struct PipState(Mutex<Option<PipSaved>>);
 
+#[cfg(desktop)]
 fn window_err(err: impl std::fmt::Display) -> String {
     format!("Finestra non disponibile: {err}")
 }
@@ -556,6 +557,7 @@ fn hyprland_toggle_floating() -> bool {
     false
 }
 
+#[cfg(desktop)]
 fn restore_window(window: &tauri::WebviewWindow, saved: &PipSaved) -> Result<(), String> {
     window.set_always_on_top(saved.always_on_top).map_err(window_err)?;
     window.set_decorations(saved.decorations).map_err(window_err)?;
@@ -574,6 +576,7 @@ fn restore_window(window: &tauri::WebviewWindow, saved: &PipSaved) -> Result<(),
 /// Riduce la finestra principale a un mini-player senza bordi, sempre in primo piano,
 /// nell'angolo in basso a destra del monitor corrente. La geometria precedente viene
 /// conservata per essere ripristinata da `pip_exit`.
+#[cfg(desktop)]
 #[tauri::command]
 fn pip_enter(app: tauri::AppHandle, state: tauri::State<PipState>) -> Result<(), String> {
     let mut slot = state.0.lock().map_err(|_| "Stato PiP non disponibile.".to_string())?;
@@ -698,6 +701,18 @@ fn pip_enter(app: tauri::AppHandle, state: tauri::State<PipState>) -> Result<(),
             Err(err)
         }
     }
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+fn pip_enter(_app: tauri::AppHandle, _state: tauri::State<PipState>) -> Result<(), String> {
+    Err("Il mini-player PiP è disponibile solo sulle versioni desktop.".into())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+fn pip_exit(_app: tauri::AppHandle, _state: tauri::State<PipState>) -> Result<(), String> {
+    Ok(())
 }
 
 #[derive(serde::Serialize)]
@@ -833,6 +848,7 @@ async fn resolve_stream(url: String) -> Result<ResolvedStream, String> {
 }
 
 /// Ripristina posizione, dimensioni e stile della finestra precedenti al PiP.
+#[cfg(desktop)]
 #[tauri::command]
 fn pip_exit(app: tauri::AppHandle, state: tauri::State<PipState>) -> Result<(), String> {
     let saved = {
@@ -934,6 +950,8 @@ fn pick_platform_asset(assets: &[serde_json::Value]) -> Option<PickedAsset> {
         &["linux"]
     } else if cfg!(target_os = "windows") {
         &["windows", "win64", "win32"]
+    } else if cfg!(target_os = "android") {
+        &["android"]
     } else {
         &[]
     };
@@ -1126,22 +1144,72 @@ async fn download_update(app: tauri::AppHandle, state: tauri::State<'_, AppState
 }
 
 #[tauri::command]
-fn open_release(url: String) -> Result<(), String> {
+fn open_release(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let _ = &app;
     let url = url.trim();
     if !url.starts_with(UPDATE_RELEASES_PREFIX) {
         return Err("Link alla release non valido.".to_string());
     }
-    #[cfg(target_os = "linux")]
-    let status = std::process::Command::new("xdg-open").arg(url).status();
-    #[cfg(target_os = "macos")]
-    let status = std::process::Command::new("open").arg(url).status();
-    #[cfg(target_os = "windows")]
-    let status = std::process::Command::new("cmd").args(["/C", "start", "", url]).status();
-    let status = status.map_err(|e| format!("Impossibile aprire il browser: {e}"))?;
-    if !status.success() {
-        return Err("Il browser non ha accettato il link alla release.".to_string());
+    #[cfg(target_os = "android")]
+    {
+        let target = url.to_string();
+        let window = app
+            .get_webview_window(MAIN_WINDOW)
+            .ok_or_else(|| "Finestra principale non disponibile.".to_string())?;
+        window
+            .with_webview(move |webview| {
+                let _ = webview.jni_handle().exec(|env, activity, _webview| {
+                    if let Ok(target) = env.new_string(target) {
+                        let _ = env.call_method(
+                            activity,
+                            "openUrl",
+                            "(Ljava/lang/String;)V",
+                            &[jni::objects::JValue::Object(&target)],
+                        );
+                    }
+                });
+            })
+            .map_err(|e| format!("Impossibile aprire il browser: {e}"))?;
+        return Ok(());
     }
-    Ok(())
+    #[cfg(desktop)]
+    {
+        #[cfg(target_os = "linux")]
+        let status = std::process::Command::new("xdg-open").arg(url).status();
+        #[cfg(target_os = "macos")]
+        let status = std::process::Command::new("open").arg(url).status();
+        #[cfg(target_os = "windows")]
+        let status = std::process::Command::new("cmd").args(["/C", "start", "", url]).status();
+        let status = status.map_err(|e| format!("Impossibile aprire il browser: {e}"))?;
+        if !status.success() {
+            return Err("Il browser non ha accettato il link alla release.".to_string());
+        }
+        Ok(())
+    }
+}
+
+/// Chiude l'app: su Android termina l'Activity nativa, sul desktop esce dal ciclo eventi.
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let window = app
+            .get_webview_window(MAIN_WINDOW)
+            .ok_or_else(|| "Finestra principale non disponibile.".to_string())?;
+        window
+            .with_webview(|webview| {
+                let _ = webview.jni_handle().exec(|env, activity, _webview| {
+                    let _ = env.call_method(activity, "finish", "()V", &[]);
+                });
+            })
+            .map_err(|e| format!("Impossibile chiudere l'app: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        app.exit(0);
+        Ok(())
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1175,7 +1243,8 @@ pub fn run() {
             resolve_stream,
             check_update,
             download_update,
-            open_release
+            open_release,
+            quit_app
         ])
         .run(tauri::generate_context!())
         .expect("errore durante l'avvio di ROMMAT TV");
