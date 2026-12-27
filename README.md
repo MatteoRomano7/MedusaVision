@@ -73,10 +73,10 @@ Nel player sono disponibili anche velocità di riproduzione, tracce audio e sott
 
 ## Release
 
-Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/rommat-tv/releases/tag/v0.1.0) (`v0.1.0`):
+Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/rommat-tv/releases/latest) (`v0.1.1` e precedenti):
 
-- **macOS Apple Silicon**: `ROMMAT-TV-v0.1.0-macOS-arm64.zip` contiene `ROMMAT TV.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
-- **Linux x86_64 (CachyOS/Arch)**: `ROMMAT-TV-v0.1.0-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./rommat-tv`.
+- **macOS Apple Silicon**: `ROMMAT-TV-v0.1.1-macOS-arm64.zip` contiene `ROMMAT TV.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
+- **Linux x86_64 (CachyOS/Arch)**: `ROMMAT-TV-v0.1.1-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./rommat-tv`.
 
 ## Struttura
 
