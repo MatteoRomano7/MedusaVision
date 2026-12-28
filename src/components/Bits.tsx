@@ -52,7 +52,12 @@ export function groupList<T extends { group: string }>(items: T[]): string[] {
     const g = it.group || "Senza categoria";
     map.set(g, (map.get(g) ?? 0) + 1);
   }
-  return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([g]) => g);
+  const collator = new Intl.Collator("it", { sensitivity: "base", numeric: true, ignorePunctuation: true });
+  return [...map.keys()].sort((a, b) => {
+    if (a === "Senza categoria") return 1;
+    if (b === "Senza categoria") return -1;
+    return collator.compare(a, b);
+  });
 }
 
 export function matches(item: { name: string; group: string }, query: string): boolean {

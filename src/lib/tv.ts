@@ -15,3 +15,13 @@ export function isTvDevice(): boolean {
 export function preferredEngine(): "media3" | "mpv" {
   return isAndroidDevice() ? "media3" : "mpv";
 }
+
+export function isMacDevice(): boolean {
+  if (typeof navigator === "undefined" || isAndroidDevice()) return false;
+  return /Mac/i.test(navigator.platform || navigator.userAgent) && !/iPhone|iPad/i.test(navigator.userAgent);
+}
+
+/** Etichetta della scorciatoia della palette comandi: ⌘K su Mac, Ctrl K altrove. */
+export function paletteShortcutLabel(): string {
+  return isMacDevice() ? "⌘ K" : "Ctrl K";
+}

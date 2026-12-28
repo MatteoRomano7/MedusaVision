@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Logo } from "./Logo";
 import { useApp } from "../lib/store";
+import { paletteShortcutLabel } from "../lib/tv";
 import { cx } from "../lib/format";
 import type { UpdateInfo, View } from "../lib/types";
 import { api, errText } from "../lib/api";
@@ -211,7 +212,7 @@ export function Sidebar() {
         >
           <Search className="h-[18px] w-[18px] shrink-0 text-gold" />
           <span className="flex-1 text-left">Cerca</span>
-          <kbd className="rounded-md border border-gold/25 bg-black/25 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-gold/85">Ctrl K</kbd>
+          <kbd className="rounded-md border border-gold/25 bg-black/25 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-gold/85">{paletteShortcutLabel()}</kbd>
         </button>
         <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-mute/60">Naviga</div>
         {NAV.map((item) => {
@@ -251,7 +252,7 @@ export function Sidebar() {
           <span className="flex items-center gap-2">
             <span className="text-gold">✦</span> Comandi rapidi
           </span>
-          <kbd className="rounded-md border border-white/10 bg-white/[.06] px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white/80">Ctrl K</kbd>
+          <kbd className="rounded-md border border-white/10 bg-white/[.06] px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white/80">{paletteShortcutLabel()}</kbd>
         </button>
         <button
           type="button"

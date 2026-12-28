@@ -37,6 +37,15 @@ export function splitPlaylist(pl: Playlist | null): { visible: Playlist | null; 
 /** Codice per sbloccare le categorie nascoste. */
 export const HIDDEN_PIN = "1408";
 
+/** Posizione di riproduzione come m:ss oppure h:mm:ss. */
+export function fmtPosition(sec: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
+}
+
 export function fmtClock(sec: number): string {
   return new Date(sec * 1000).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
 }
@@ -58,11 +67,36 @@ export function formatDayLabel(sec: number): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+/**
+ * Normalizza una durata fornita dal portale (secondi, minuti, "HH:MM:SS", "MM:SS",
+ * "1h 45m", "105 min") in un testo leggibile, oppure null se non è attendibile.
+ */
+export function normalizeDuration(raw?: string | number | null): string | null {
+  if (raw == null) return null;
+  const text = String(raw).trim().toLowerCase();
+  if (!text) return null;
+  let seconds = NaN;
+  const clock = text.match(/^(\d{1,3}):(\d{2})(?::(\d{2}))?$/);
+  const hm = text.match(/^(?:(\d+)\s*h(?:ours?|r)?)?\s*(?:(\d+)\s*m(?:in(?:utes?)?)?)?$/);
+  if (clock) {
+    seconds = clock[3] != null ? +clock[1] * 3600 + +clock[2] * 60 + +clock[3] : +clock[1] * 60 + +clock[2];
+  } else if (/^\d+(\.\d+)?$/.test(text)) {
+    const n = parseFloat(text);
+    // Valori molto grandi sono secondi (o millisecondi); i piccoli sono minuti.
+    seconds = n >= 100000 ? n / 1000 : n > 600 ? n : n * 60;
+  } else if (hm && (hm[1] || hm[2])) {
+    seconds = (+(hm[1] ?? 0)) * 3600 + (+(hm[2] ?? 0)) * 60;
+  }
+  if (!Number.isFinite(seconds) || seconds < 60 || seconds > 24 * 3600) return null;
+  return fmtDuration(seconds);
+}
+
 export function fmtDuration(sec: number): string {
   const s = Math.max(0, Math.round(sec));
   if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min`;
-  const h = Math.floor(s / 3600);
-  const m = Math.round((s % 3600) / 60);
+  const total = Math.round(s / 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 

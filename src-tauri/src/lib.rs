@@ -1145,6 +1145,9 @@ fn pick_platform_asset(assets: &[serde_json::Value]) -> Option<PickedAsset> {
         let Some(name) = asset.get("name").and_then(|v| v.as_str()) else { continue };
         let Some(url) = asset.get("browser_download_url").and_then(|v| v.as_str()) else { continue };
         let lower = name.to_ascii_lowercase();
+        if lower.ends_with(".sha256") {
+            continue;
+        }
         if !os_tokens.iter().any(|token| lower.contains(token)) {
             continue;
         }
@@ -1722,7 +1725,27 @@ async fn install_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>
         return Ok(if launched { "installer" } else { "permission" }.to_string());
     }
 
-    #[cfg(all(desktop, not(any(target_os = "macos", target_os = "linux"))))]
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let work = std::env::temp_dir().join(format!("rommat-update-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&work);
+        let (setup, _) = fetch_update_file(&http, &work).await?;
+        if setup.extension().map(|e| !e.eq_ignore_ascii_case("exe")).unwrap_or(true) {
+            return Err("Il file scaricato non è un installer di Windows.".to_string());
+        }
+        // L'installer NSIS chiude l'app in esecuzione, aggiorna sul posto e la riavvia.
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        std::process::Command::new(&setup)
+            .args(["/P", "/R"])
+            .creation_flags(DETACHED_PROCESS)
+            .spawn()
+            .map_err(|e| format!("Impossibile avviare l'installer: {e}"))?;
+        app.exit(0);
+        return Ok("restart".to_string());
+    }
+
+    #[cfg(all(desktop, not(any(target_os = "macos", target_os = "linux", target_os = "windows"))))]
     {
         let _ = (&app, &http);
         return Err("L'installazione automatica non è disponibile su questo sistema.".to_string());

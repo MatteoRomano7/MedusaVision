@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isTvDevice } from "./tv";
 import { api, errText, isTauri, type DownloadInput } from "./api";
 import { EMPTY_HIDDEN, HIDDEN_PIN, lsGet, lsSet, splitPlaylist, type HiddenContent } from "./format";
 import type {
@@ -418,7 +419,22 @@ export const useApp = create<AppStore>((set, get) => {
 
   setQuery: (q) => set({ query: q }),
   setModal: (m) => set({ modal: m }),
-  setPalette: (open) => set({ paletteOpen: open }),
+  setPalette: (open) => {
+    if (open && isTvDevice()) {
+      // Su TV niente palette: si va direttamente alla barra di ricerca.
+      const st = get();
+      const searchable = ["live", "movies", "series", "favorites", "downloads", "recent", "hidden", "guide"];
+      if (!searchable.includes(st.view)) st.setView("live");
+      set({ paletteOpen: false });
+      window.setTimeout(() => {
+        const el = document.getElementById("rommat-search") as HTMLInputElement | null;
+        el?.focus();
+        el?.select();
+      }, 80);
+      return;
+    }
+    set({ paletteOpen: open });
+  },
 
   openPlayer: (item) => {
     const pid = get().activeProfileId;

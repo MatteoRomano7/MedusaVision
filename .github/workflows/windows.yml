@@ -1,0 +1,40 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag della release a cui allegare l'installer (es. v0.4.6)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npx tauri build --bundles nsis
+      - name: Allega l'installer alla release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -e
+          src=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
+          out="ROMMAT-TV-${TAG}-windows-x64-setup.exe"
+          cp "$src" "$out"
+          sha256sum "$out" > "$out.sha256"
+          gh release upload "$TAG" "$out" "$out.sha256" --clobber

@@ -4,7 +4,7 @@ import { Art } from "../components/Art";
 import { CatRail, CAT_COLORS, type CatEntry } from "../components/CatRail";
 import { EmptyState } from "../components/Bits";
 import { useApp } from "../lib/store";
-import { cx, fmtClock, fold } from "../lib/format";
+import { cx, fmtPosition, fold } from "../lib/format";
 import type { Channel, ResumeEntry } from "../lib/types";
 
 type Row =
@@ -163,7 +163,7 @@ export function RecentView() {
                           <div className="h-full rounded-full bg-gradient-to-r from-gold to-gold2" style={{ width: `${pct}%` }} />
                         </div>
                         <div className="mt-1.5 text-[11.5px] font-medium text-gold2/90">
-                          Riprendi da {fmtClock(e.position)} · {Math.round(pct)}% visto
+                          Riprendi da {fmtPosition(e.position)} · {Math.round(pct)}% visto
                         </div>
                       </div>
                     </div>

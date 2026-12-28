@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ROMMAT TV",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "identifier": "com.rommat.tv",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -41,6 +41,20 @@
     ],
     "category": "Video",
     "shortDescription": "Player IPTV premium con M3U, Xtream Codes, EPG e player integrato",
-    "longDescription": "ROMMAT TV legge playlist M3U e portali Xtream Codes, con guida EPG, preferiti e un player video integrato nella stessa finestra."
+    "longDescription": "ROMMAT TV legge playlist M3U e portali Xtream Codes, con guida EPG, preferiti e un player video integrato nella stessa finestra.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Italian",
+          "English"
+        ],
+        "displayLanguageSelector": false,
+        "startMenuFolder": "ROMMAT TV"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
   }
 }

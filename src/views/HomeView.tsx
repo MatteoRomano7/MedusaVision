@@ -204,7 +204,7 @@ export function HomeView() {
       {resume.length > 0 && (
         <ScrollRow title="Continua a guardare" icon={History} hint="riprendi da dove eri rimasto">
           {resume.map((entry) => {
-            const pct = Math.min(100, Math.max(0, (entry.position / entry.duration) * 100));
+            const pct = entry.duration > 0 ? Math.min(100, Math.max(0, (entry.position / entry.duration) * 100)) : 0;
             const left = fmtDuration(entry.duration - entry.position);
             const busy = resumeOpening === entry.id;
             return (

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { GhostButton, PrimaryButton } from "../components/Bits";
 import { useApp } from "../lib/store";
+import { isMacDevice } from "../lib/tv";
 import { cx, fmtDate, initials } from "../lib/format";
 import type { Profile, UpdateInfo } from "../lib/types";
 import { api, errText } from "../lib/api";
@@ -392,10 +393,10 @@ export function SettingsView() {
             </div>
             <ul className="mt-3 space-y-2 text-[12px] leading-relaxed text-mute">
               <li className="flex items-center gap-2">
-                <Kbd>Ctrl</Kbd> <Kbd>K</Kbd> apri la tavolozza dei comandi: vai a una sezione o cambia profilo senza usare il mouse.
+                <Kbd>{isMacDevice() ? "⌘" : "Ctrl"}</Kbd> <Kbd>K</Kbd> apri la tavolozza dei comandi: vai a una sezione o cambia profilo senza usare il mouse.
               </li>
               <li className="flex items-center gap-2">
-                <Kbd>Ctrl</Kbd> <Kbd>F</Kbd> porta il cursore nella ricerca della sezione attuale.
+                <Kbd>{isMacDevice() ? "⌘" : "Ctrl"}</Kbd> <Kbd>F</Kbd> porta il cursore nella ricerca della sezione attuale.
               </li>
               <li className="flex items-center gap-2">
                 <Kbd>Esc</Kbd> chiude player, guida EPG o finestra di modifica.

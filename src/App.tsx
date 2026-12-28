@@ -20,6 +20,7 @@ import { HiddenView } from "./views/HiddenView";
 import { RecentView } from "./views/RecentView";
 import { SettingsView } from "./views/SettingsView";
 import { useApp } from "./lib/store";
+import { isMacDevice } from "./lib/tv";
 import { useTvNavigation } from "./lib/tvnav";
 
 function CurrentView() {
@@ -79,7 +80,9 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       const st = useApp.getState();
-      if (mod && e.key.toLowerCase() === "k") {
+      // Palette: ⌘K su Mac, Ctrl+K su Windows e Linux (su TV porta alla ricerca).
+      const paletteKey = isMacDevice() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      if (paletteKey && e.key.toLowerCase() === "k") {
         if (st.modal) return;
         e.preventDefault();
         st.setPalette(!st.paletteOpen);

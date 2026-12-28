@@ -7,7 +7,7 @@ import { VirtualGrid } from "../components/VirtualGrid";
 import { CatRail, CAT_COLORS, type CatEntry } from "../components/CatRail";
 import { EmptyState, GroupChips, groupList, matches } from "../components/Bits";
 import { useApp } from "../lib/store";
-import { cx } from "../lib/format";
+import { cx, fmtPosition, normalizeDuration } from "../lib/format";
 import type { Episode } from "../lib/types";
 
 export function SeriesView() {
@@ -245,7 +245,7 @@ function SeriesDetailView() {
                 episodes.map((ep, index) => {
                   const playId = `${detail.seriesId}-s${season?.season ?? ep.season}-e${ep.episode}`;
                   const saved = resume.find((r) => r.id === playId);
-                  const pct = saved ? Math.min(100, Math.max(0, (saved.position / saved.duration) * 100)) : 0;
+                  const pct = saved && saved.duration > 0 ? Math.min(100, Math.max(0, (saved.position / saved.duration) * 100)) : 0;
                   const dl = downloads.find((d) => d.id === playId);
                   const seasonNumber = season?.season ?? ep.season;
                   return (
@@ -271,13 +271,13 @@ function SeriesDetailView() {
                       )}
                       {saved && (
                         <span className="mt-1 block text-[11px] font-medium text-gold2">
-                          Riprendi da {Math.floor(saved.position / 60)}:{String(Math.floor(saved.position % 60)).padStart(2, "0")}
+                          Riprendi da {fmtPosition(saved.position)}
                         </span>
                       )}
                     </span>
-                    {ep.duration && (
+                    {normalizeDuration(ep.duration) && (
                       <span className="hidden shrink-0 items-center gap-1.5 text-[11.5px] text-mute/70 sm:flex">
-                        <Clock className="h-3.5 w-3.5" /> {ep.duration}
+                        <Clock className="h-3.5 w-3.5" /> {normalizeDuration(ep.duration)}
                       </span>
                     )}
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[.05] text-white/80 transition group-hover:border-gold/50 group-hover:bg-gold group-hover:text-ink">

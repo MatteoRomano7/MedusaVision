@@ -430,8 +430,21 @@ pub async fn fetch_series_info(
                     if pl.is_empty() { None } else { Some(pl) }
                 };
                 let duration = {
-                    let d = as_str(&ep["info"]["duration"]);
-                    if d.is_empty() { None } else { Some(d) }
+                    // `duration_secs` è in secondi ed è più affidabile del testo libero `duration`.
+                    let secs = ep["info"]["duration_secs"]
+                        .as_f64()
+                        .or_else(|| as_str(&ep["info"]["duration_secs"]).parse::<f64>().ok())
+                        .filter(|s| *s >= 60.0);
+                    match secs {
+                        Some(s) => {
+                            let t = s.round() as i64;
+                            Some(format!("{:02}:{:02}:{:02}", t / 3600, (t % 3600) / 60, t % 60))
+                        }
+                        None => {
+                            let d = as_str(&ep["info"]["duration"]);
+                            if d.is_empty() { None } else { Some(d) }
+                        }
+                    }
                 };
                 let url = format!("{base}/series/{user}/{pass}/{ep_id}.{container}");
                 seasons_map.entry(season).or_default().push(Episode {
