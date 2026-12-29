@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Metodi chiamati via JNI dal lato Rust (aggiornamento in-app, link esterni):
+# senza questa regola R8 li rinomina e l'app va in crash.
+-keep class com.rommat.tv.MainActivity { *; }
