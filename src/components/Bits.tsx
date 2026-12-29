@@ -36,7 +36,7 @@ function Chip({ label, count, active, onClick }: { label: string; count?: number
       className={cx(
         "flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-all",
         active
-          ? "border-gold/45 bg-gold/[.14] text-gold2 shadow-[0_0_0_3px_rgba(246,193,119,0.06)]"
+          ? "border-gold/45 bg-gold/[.14] text-gold2 shadow-[0_0_0_3px_rgba(255,255,255,0.06)]"
           : "border-white/[.07] bg-white/[.03] text-mute hover:border-white/15 hover:bg-white/[.06] hover:text-white",
       )}
     >

@@ -343,7 +343,7 @@ export function MultiView() {
             placeholder="Incolla un link diretto (m3u8, mpd, mp4) o una pagina video supportata…"
             spellCheck={false}
             autoComplete="off"
-            className="h-10 min-w-0 flex-1 rounded-xl border border-white/[.08] bg-black/25 px-3.5 text-[13px] text-white placeholder:text-mute/60 transition focus:border-gold/40 focus:bg-white/[.05] focus:shadow-[0_0_0_3px_rgba(246,193,119,0.08)]"
+            className="h-10 min-w-0 flex-1 rounded-xl border border-white/[.08] bg-black/25 px-3.5 text-[13px] text-white placeholder:text-mute/60 transition focus:border-gold/40 focus:bg-white/[.05] focus:shadow-[0_0_0_3px_rgba(255,255,255,0.08)]"
           />
           <span className="shrink-0 rounded-lg border border-white/[.07] bg-white/[.04] px-2.5 py-1.5 text-[11px] font-medium tabular-nums text-mute">
             {panes.length}/{MAX_PANES}

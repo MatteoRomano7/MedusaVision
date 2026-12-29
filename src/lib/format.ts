@@ -140,7 +140,7 @@ export function programProgress(p: EpgProgram, now: number): number {
 
 const PALETTES = [
   ["#3b2f63", "#7c5cff"],
-  ["#3d2a1e", "#f6c177"],
+  ["#3d2a1e", "#e8e8e8"],
   ["#153a3a", "#3dd6c6"],
   ["#3a1f33", "#f472b6"],
   ["#1e2f52", "#60a5fa"],

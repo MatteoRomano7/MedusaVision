@@ -222,7 +222,7 @@ export function HomeView() {
                   <Art src={entry.logo} name={entry.name} seed={entry.id} fit="cover" textClass="text-[26px]" />
                   <span className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
                   <span className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                    <span className="grid h-11 w-11 place-items-center rounded-full bg-gold text-ink shadow-[0_8px_24px_rgba(246,193,119,0.45)]">
+                    <span className="grid h-11 w-11 place-items-center rounded-full bg-gold text-ink shadow-[0_8px_24px_rgba(255,255,255,0.45)]">
                       <Play className="ml-0.5 h-5 w-5 fill-ink" />
                     </span>
                   </span>

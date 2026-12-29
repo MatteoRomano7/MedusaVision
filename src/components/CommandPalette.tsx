@@ -351,7 +351,7 @@ export function CommandPalette() {
         role="dialog"
         aria-modal="true"
         aria-label="Tavolozza dei comandi"
-        className="anim-pop relative flex max-h-[72vh] w-full max-w-[620px] flex-col overflow-hidden rounded-3xl border border-white/[.11] bg-[#10101a]/95 shadow-[0_40px_140px_-20px_rgba(0,0,0,1),0_0_0_1px_rgba(246,193,119,0.05)] backdrop-blur-2xl"
+        className="anim-pop relative flex max-h-[72vh] w-full max-w-[620px] flex-col overflow-hidden rounded-3xl border border-white/[.11] bg-[#10101a]/95 shadow-[0_40px_140px_-20px_rgba(0,0,0,1),0_0_0_1px_rgba(255,255,255,0.05)] backdrop-blur-2xl"
       >
         <div className="flex items-center gap-3 border-b border-white/[.07] py-3.5 pl-5 pr-4">
           <Search className="h-[18px] w-[18px] shrink-0 text-gold" />

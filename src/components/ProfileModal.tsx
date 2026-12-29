@@ -6,7 +6,7 @@ import { cx } from "../lib/format";
 import type { ProfileInput } from "../lib/types";
 
 const inputCls =
-  "w-full rounded-xl border border-white/[.08] bg-black/30 px-3.5 py-2.5 text-[13px] text-white placeholder:text-mute/45 outline-none transition focus:border-gold/45 focus:bg-black/45 focus:shadow-[0_0_0_3px_rgba(246,193,119,0.08)]";
+  "w-full rounded-xl border border-white/[.08] bg-black/30 px-3.5 py-2.5 text-[13px] text-white placeholder:text-mute/45 outline-none transition focus:border-gold/45 focus:bg-black/45 focus:shadow-[0_0_0_3px_rgba(255,255,255,0.08)]";
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -199,7 +199,7 @@ export function ProfileModal() {
                       className={cx(
                         "rounded-xl border px-3.5 py-2.5 text-left transition",
                         active
-                          ? "border-gold/45 bg-gold/[.12] shadow-[0_0_0_3px_rgba(246,193,119,0.06)]"
+                          ? "border-gold/45 bg-gold/[.12] shadow-[0_0_0_3px_rgba(255,255,255,0.06)]"
                           : "border-white/[.08] bg-white/[.03] hover:border-white/15 hover:bg-white/[.05]",
                       )}
                     >

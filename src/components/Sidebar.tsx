@@ -227,7 +227,7 @@ export function Sidebar() {
               className={cx(
                 "group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition-all duration-200",
                 isActive
-                  ? "bg-gradient-to-r from-gold/[.16] via-gold/[.07] to-transparent text-gold2 shadow-[inset_0_0_0_1px_rgba(246,193,119,0.22)]"
+                  ? "bg-gradient-to-r from-gold/[.16] via-gold/[.07] to-transparent text-gold2 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.22)]"
                   : "text-mute hover:bg-white/[.045] hover:text-white",
               )}
             >

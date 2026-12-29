@@ -9,7 +9,7 @@ export interface CatEntry {
   color?: string;
 }
 
-export const CAT_COLORS = ["#f6c177", "#ff8a6b", "#b493ff", "#8fe0b4", "#6fd6ff"];
+export const CAT_COLORS = ["#e8e8e8", "#ff8a6b", "#b493ff", "#8fe0b4", "#6fd6ff"];
 
 /** Rail laterale delle categorie, con conteggi e nota contestuale. */
 export function CatRail({
@@ -91,13 +91,13 @@ export function CatRail({
               className={cx(
                 "group flex w-full shrink-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12.5px] font-medium transition",
                 on
-                  ? "bg-gradient-to-r from-gold/[.16] via-gold/[.06] to-transparent text-gold2 shadow-[inset_0_0_0_1px_rgba(246,193,119,0.2)]"
+                  ? "bg-gradient-to-r from-gold/[.16] via-gold/[.06] to-transparent text-gold2 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)]"
                   : "text-mute hover:bg-white/[.04] hover:text-white",
               )}
             >
               <span
                 className="h-1.5 w-1.5 shrink-0 rounded-full"
-                style={{ background: c.color ?? "#f6c177", opacity: on ? 1 : 0.7 }}
+                style={{ background: c.color ?? "#e8e8e8", opacity: on ? 1 : 0.7 }}
               />
               <span className="min-w-0 flex-1 truncate">{c.label}</span>
               <span

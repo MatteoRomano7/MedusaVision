@@ -56,7 +56,7 @@ export function ChannelCard({ ch, colWidth }: { ch: Channel; colWidth?: number }
             </span>
           )}
           <div className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-            <span className="grid h-11 w-11 scale-90 place-items-center rounded-full bg-gold text-ink shadow-[0_8px_24px_rgba(246,193,119,0.45)] transition-transform duration-200 group-hover:scale-100">
+            <span className="grid h-11 w-11 scale-90 place-items-center rounded-full bg-gold text-ink shadow-[0_8px_24px_rgba(255,255,255,0.45)] transition-transform duration-200 group-hover:scale-100">
               <Play className="ml-0.5 h-5 w-5 fill-ink" />
             </span>
           </div>
@@ -152,7 +152,7 @@ export function PosterCard({
             </span>
           )}
           <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-            <span className="grid h-11 w-11 scale-90 place-items-center rounded-full bg-gold text-ink shadow-[0_8px_24px_rgba(246,193,119,0.45)] transition-transform duration-200 group-hover:scale-100">
+            <span className="grid h-11 w-11 scale-90 place-items-center rounded-full bg-gold text-ink shadow-[0_8px_24px_rgba(255,255,255,0.45)] transition-transform duration-200 group-hover:scale-100">
               {kind === "movie" ? <Play className="ml-0.5 h-5 w-5 fill-ink" /> : <MonitorPlay className="h-5 w-5" />}
             </span>
           </div>

@@ -61,7 +61,7 @@ export function FavoritesView() {
               className={cx(
                 "flex items-center gap-2 rounded-xl border px-4 py-2 text-[12.5px] font-semibold transition",
                 active
-                  ? "border-gold/45 bg-gold/[.14] text-gold2 shadow-[0_0_0_3px_rgba(246,193,119,0.06)]"
+                  ? "border-gold/45 bg-gold/[.14] text-gold2 shadow-[0_0_0_3px_rgba(255,255,255,0.06)]"
                   : "border-white/[.07] bg-white/[.03] text-mute hover:border-white/15 hover:text-white",
               )}
             >

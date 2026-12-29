@@ -19,6 +19,7 @@ import { DownloadsView } from "./views/DownloadsView";
 import { HiddenView } from "./views/HiddenView";
 import { RecentView } from "./views/RecentView";
 import { SettingsView } from "./views/SettingsView";
+import { MEDUSA } from "./lib/medusa";
 import { useApp } from "./lib/store";
 import { isMacDevice } from "./lib/tv";
 import { useTvNavigation } from "./lib/tvnav";
@@ -54,7 +55,7 @@ function CurrentView() {
 
 function Splash() {
   return (
-    <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-[#07070c]">
+    <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-black">
       <div className="pointer-events-none absolute -left-24 top-1/4 h-96 w-96 rounded-full bg-violet/20 blur-[120px]" />
       <div className="pointer-events-none absolute -right-16 bottom-1/4 h-96 w-96 rounded-full bg-gold/10 blur-[120px]" />
       <div className="relative flex flex-col items-center gap-5">
@@ -150,7 +151,10 @@ export default function App() {
       <div className="relative flex min-w-0 flex-1 flex-col">
         <Topbar />
         <main data-dpad-scope="main" className="relative min-h-0 flex-1 overflow-hidden">
-          <CurrentView />
+          <pre aria-hidden className="medusa-bg">{MEDUSA}</pre>
+          <div className="relative z-10 h-full w-full">
+            <CurrentView />
+          </div>
         </main>
       </div>
 

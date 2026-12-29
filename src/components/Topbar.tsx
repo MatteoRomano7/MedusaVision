@@ -96,7 +96,7 @@ export function Topbar() {
               placeholder={placeholder}
               spellCheck={false}
               autoComplete="off"
-              className="h-10 w-[300px] rounded-xl border border-white/[.08] bg-white/[.04] pl-10 pr-9 text-[13px] text-white placeholder:text-mute/60 transition focus:border-gold/40 focus:bg-white/[.06] focus:shadow-[0_0_0_3px_rgba(246,193,119,0.08)]"
+              className="h-10 w-[300px] rounded-xl border border-white/[.08] bg-white/[.04] pl-10 pr-9 text-[13px] text-white placeholder:text-mute/60 transition focus:border-gold/40 focus:bg-white/[.06] focus:shadow-[0_0_0_3px_rgba(255,255,255,0.08)]"
             />
             {query && (
               <button

@@ -115,7 +115,7 @@ export function EpgSchedule({ ch, dense = false }: { ch: Channel; dense?: boolea
                 "relative overflow-hidden rounded-2xl border transition-colors",
                 dense ? "px-3 py-2.5" : "px-4 py-3.5",
                 live
-                  ? "border-gold/40 bg-gradient-to-r from-gold/[.14] to-transparent shadow-[0_0_0_3px_rgba(246,193,119,0.05)]"
+                  ? "border-gold/40 bg-gradient-to-r from-gold/[.14] to-transparent shadow-[0_0_0_3px_rgba(255,255,255,0.05)]"
                   : isNext
                     ? "border-white/[.1] bg-white/[.035]"
                     : "border-white/[.05] bg-white/[.015]",
