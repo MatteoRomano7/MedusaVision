@@ -55,7 +55,7 @@ function CurrentView() {
 
 function Splash() {
   return (
-    <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-black">
+    <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-black">
       <div className="pointer-events-none absolute -left-24 top-1/4 h-96 w-96 rounded-full bg-violet/20 blur-[120px]" />
       <div className="pointer-events-none absolute -right-16 bottom-1/4 h-96 w-96 rounded-full bg-gold/10 blur-[120px]" />
       <div className="relative flex flex-col items-center gap-5">
@@ -126,7 +126,7 @@ export default function App() {
 
   if (bootError && profileCount === 0) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-[#07070c] px-6">
+      <div className="flex h-full w-full items-center justify-center bg-[#050505] px-6">
         <div className="w-full max-w-[460px] rounded-3xl border border-red-400/20 bg-[#110c10]/95 p-7 text-center shadow-2xl">
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-red-400/25 bg-red-400/10 text-red-300">
             <AlertTriangle className="h-5 w-5" />
@@ -146,7 +146,7 @@ export default function App() {
   }
 
   return (
-    <div data-dpad-scope="app" className="flex h-screen w-screen overflow-hidden bg-[#07070c] text-white">
+    <div data-dpad-scope="app" className="flex h-full w-full overflow-hidden bg-[#050505] text-white">
       <Sidebar />
       <div className="relative flex min-w-0 flex-1 flex-col">
         <Topbar />

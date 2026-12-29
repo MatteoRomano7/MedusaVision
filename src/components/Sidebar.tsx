@@ -143,7 +143,7 @@ export function Sidebar() {
         </button>
 
         {open && (
-          <div className="anim-pop absolute left-0 right-0 top-[calc(100%+6px)] z-40 overflow-hidden rounded-2xl border border-white/10 bg-[#14141f] p-1.5 shadow-2xl shadow-black/70">
+          <div className="anim-pop absolute left-0 right-0 top-[calc(100%+6px)] z-40 overflow-hidden rounded-2xl border border-white/10 bg-[#101010] p-1.5 shadow-2xl shadow-black/70">
             <div className="max-h-[260px] overflow-y-auto">
               {profiles.map((p) => (
                 <button
@@ -276,7 +276,7 @@ export function Sidebar() {
             <RefreshCw className={cx("h-3.5 w-3.5", (checkingApp || installing) && "spin")} />
           </button>
           {appNote && (
-            <div className="anim-pop absolute bottom-full left-0 right-0 z-40 mb-2 rounded-2xl border border-white/10 bg-[#14141f] p-3 text-[11.5px] leading-relaxed text-white/85 shadow-2xl shadow-black/70">
+            <div className="anim-pop absolute bottom-full left-0 right-0 z-40 mb-2 rounded-2xl border border-white/10 bg-[#101010] p-3 text-[11.5px] leading-relaxed text-white/85 shadow-2xl shadow-black/70">
               <div className="flex items-start gap-2">
                 {appNote.info?.hasUpdate ? (
                   <Download className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold" />

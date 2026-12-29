@@ -144,7 +144,7 @@ export function ProfileModal() {
         aria-modal="true"
         data-dpad-scope="profile-modal"
         aria-label={editing ? "Modifica profilo" : "Nuovo profilo"}
-        className="anim-pop relative flex max-h-[92vh] w-full max-w-[560px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#10101a] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.95)]"
+        className="anim-pop relative flex max-h-[92vh] w-full max-w-[560px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#0b0b0b] shadow-[0_40px_120px_-20px_rgba(0,0,0,0.95)]"
       >
         <div className="pointer-events-none absolute -right-24 -top-24 h-56 w-56 rounded-full bg-gold/[.08] blur-3xl" />
         <div className="relative flex items-center gap-3 border-b border-white/[.06] px-6 py-4">

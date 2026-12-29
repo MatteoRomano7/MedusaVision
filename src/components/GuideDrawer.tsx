@@ -23,7 +23,7 @@ export function GuideDrawer() {
   return (
     <div className="fixed inset-0 z-[60] flex justify-end">
       <div className="anim-fade absolute inset-0 bg-black/60 backdrop-blur-[2px]" onClick={closeGuide} />
-      <aside data-dpad-scope="guide-drawer" className="anim-drawer relative flex h-full w-[480px] max-w-[92vw] flex-col border-l border-white/10 bg-[#0d0d16]/95 shadow-[-30px_0_80px_rgba(0,0,0,0.7)] backdrop-blur-2xl">
+      <aside data-dpad-scope="guide-drawer" className="anim-drawer relative flex h-full w-[480px] max-w-[92vw] flex-col border-l border-white/10 bg-[#0a0a0a]/95 shadow-[-30px_0_80px_rgba(0,0,0,0.7)] backdrop-blur-2xl">
         <div className="flex shrink-0 items-center gap-3 border-b border-white/[.07] px-5 py-4">
           <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-white/[.07] bg-gradient-to-br from-white/[.06] to-transparent p-1.5">
             <Art src={ch.logo} name={ch.name} seed={ch.id} fit="contain" textClass="text-[12px]" />

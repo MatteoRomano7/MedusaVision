@@ -1097,7 +1097,7 @@ export function PlayerView() {
                         className="h-10 rounded-xl border border-white/[.08] bg-white/[.05] px-2.5 text-[12px] font-semibold tabular-nums text-white/90 outline-none transition hover:bg-white/[.12]"
                       >
                         {RATES.map((r) => (
-                          <option key={r} value={r} className="bg-[#12121c] text-white">
+                          <option key={r} value={r} className="bg-[#0e0e0e] text-white">
                             {r}×
                           </option>
                         ))}
@@ -1162,7 +1162,7 @@ export function PlayerView() {
                   </div>
 
                   {tracksOpen && ctrl && (
-                    <div className="absolute bottom-[52px] right-0 z-10 max-h-[56vh] w-[280px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-2xl border border-white/10 bg-[#10101a]/97 p-2 shadow-[0_30px_80px_rgba(0,0,0,0.8)] backdrop-blur-2xl">
+                    <div className="absolute bottom-[52px] right-0 z-10 max-h-[56vh] w-[280px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-2xl border border-white/10 bg-[#0b0b0b]/97 p-2 shadow-[0_30px_80px_rgba(0,0,0,0.8)] backdrop-blur-2xl">
                       <div className="px-2.5 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.2em] text-mute/55">Audio</div>
                       {audioTracks.length === 0 ? (
                         <div className="px-2.5 pb-2 text-[12px] text-mute/60">Nessuna traccia audio selezionabile.</div>

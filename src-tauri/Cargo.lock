@@ -2782,7 +2782,7 @@ dependencies = [
 
 [[package]]
 name = "rommat-tv"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "jni",
