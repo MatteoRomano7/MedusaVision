@@ -184,7 +184,7 @@ export const useApp = create<AppStore>((set, get) => {
   boot: async () => {
     set({ bootError: null, ready: false });
     if (!isTauri()) {
-      set({ ready: true, bootError: "L'ambiente desktop non è disponibile: avvia ROMMAT TV come applicazione." });
+      set({ ready: true, bootError: "L'ambiente desktop non è disponibile: avvia MedusaVision come applicazione." });
       return;
     }
     try {

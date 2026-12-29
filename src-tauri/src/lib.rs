@@ -1043,10 +1043,10 @@ fn pip_exit(app: tauri::AppHandle, state: tauri::State<PipState>) -> Result<(), 
 }
 
 
-const UPDATE_REPO_PAGE: &str = "https://github.com/MatteoRomano7/rommat-tv";
-const UPDATE_RELEASES_PREFIX: &str = "https://github.com/MatteoRomano7/rommat-tv/releases";
+const UPDATE_REPO_PAGE: &str = "https://github.com/MatteoRomano7/MedusaVision";
+const UPDATE_RELEASES_PREFIX: &str = "https://github.com/MatteoRomano7/MedusaVision/releases";
 const UPDATE_API_LATEST: &str =
-    "https://api.github.com/repos/MatteoRomano7/rommat-tv/releases/latest";
+    "https://api.github.com/repos/MatteoRomano7/MedusaVision/releases/latest";
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1174,7 +1174,7 @@ fn github_request_error(status: reqwest::StatusCode, body: &str) -> String {
         .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(str::to_string))
         .unwrap_or_default();
     if status == reqwest::StatusCode::NOT_FOUND {
-        return "Nessuna release pubblicata su GitHub per ROMMAT TV.".to_string();
+        return "Nessuna release pubblicata su GitHub per MedusaVision.".to_string();
     }
     if status == reqwest::StatusCode::FORBIDDEN && message.to_ascii_lowercase().contains("rate limit") {
         return "GitHub ha limitato temporaneamente le richieste: riprova tra qualche minuto.".to_string();
@@ -1266,7 +1266,7 @@ fn safe_download_name(raw: &str) -> String {
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
         .collect();
     if safe.is_empty() {
-        "rommat-tv-update".to_string()
+        "medusavision-update".to_string()
     } else {
         safe
     }
@@ -1728,7 +1728,7 @@ async fn install_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        let work = std::env::temp_dir().join(format!("rommat-update-{}", std::process::id()));
+        let work = std::env::temp_dir().join(format!("medusavision-update-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         let (setup, _) = fetch_update_file(&http, &work).await?;
         if setup.extension().map(|e| !e.eq_ignore_ascii_case("exe")).unwrap_or(true) {
@@ -1755,7 +1755,7 @@ async fn install_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>
     {
         use std::process::{Command, Stdio};
         let exe = std::env::current_exe().map_err(|e| format!("Percorso app non disponibile: {e}"))?;
-        let work = std::env::temp_dir().join(format!("rommat-update-{}", std::process::id()));
+        let work = std::env::temp_dir().join(format!("medusavision-update-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         let target: PathBuf;
         let script: &str;
@@ -1770,7 +1770,7 @@ async fn install_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>
                 .ok_or_else(|| "L'app non è in un pacchetto .app: aggiorna manualmente.".to_string())?;
             let (dmg, _) = fetch_update_file(&http, &work).await?;
             let mount = work.join("mnt");
-            staged = work.join("ROMMAT TV.app");
+            staged = work.join("MedusaVision.app");
             std::fs::create_dir_all(&mount).map_err(|e| format!("Cartella temporanea non creata: {e}"))?;
             let attach = Command::new("hdiutil")
                 .args(["attach", "-nobrowse", "-readonly", "-noverify", "-mountpoint"])
@@ -1796,20 +1796,20 @@ async fn install_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>
             let writable = bundle
                 .parent()
                 .map(|d| {
-                    let probe = d.join(".rommat-write-test");
+                    let probe = d.join(".medusavision-write-test");
                     let ok = std::fs::write(&probe, b"").is_ok();
                     let _ = std::fs::remove_file(&probe);
                     ok
                 })
                 .unwrap_or(false);
-            target = if writable { bundle } else { PathBuf::from("/Applications/ROMMAT TV.app") };
+            target = if writable { bundle } else { PathBuf::from("/Applications/MedusaVision.app") };
             script = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.3; done; rm -rf "$3" && ditto "$2" "$3" && xattr -cr "$3"; rm -rf "$4"; open "$3""#;
         }
 
         #[cfg(target_os = "linux")]
         {
             let dir = exe.parent().ok_or_else(|| "Cartella dell'app non trovata.".to_string())?;
-            let probe = dir.join(".rommat-write-test");
+            let probe = dir.join(".medusavision-write-test");
             if std::fs::write(&probe, b"").is_err() {
                 return Err("L'app si trova in una cartella protetta: scarica il pacchetto dalla release e sostituiscila a mano.".to_string());
             }
@@ -1924,7 +1924,7 @@ fn quit_app(app: tauri::AppHandle) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let http = reqwest::Client::builder()
-        .user_agent("ROMMATTV/0.1 (Tauri)")
+        .user_agent("MedusaVision/0.1 (Tauri)")
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(120))
         .build()
@@ -1962,7 +1962,7 @@ pub fn run() {
             quit_app
         ])
         .run(tauri::generate_context!())
-        .expect("errore durante l'avvio di ROMMAT TV");
+        .expect("errore durante l'avvio di MedusaVision");
 }
 
 #[cfg(test)]

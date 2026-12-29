@@ -182,7 +182,7 @@ impl Drop for MpvPlayer {
 }
 
 thread_local! {
-    // ROMMAT TV: one macOS software-rendered surface per multiplex pane.
+    // MedusaVision: one macOS software-rendered surface per multiplex pane.
     static PLAYER: RefCell<Vec<MpvPlayer>> = const { RefCell::new(Vec::new()) };
 }
 

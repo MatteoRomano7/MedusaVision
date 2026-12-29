@@ -131,7 +131,7 @@ export default function App() {
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-red-400/25 bg-red-400/10 text-red-300">
             <AlertTriangle className="h-5 w-5" />
           </div>
-          <h1 className="mt-4 text-[17px] font-bold tracking-tight text-white">ROMMAT TV non è riuscita ad avviarsi</h1>
+          <h1 className="mt-4 text-[17px] font-bold tracking-tight text-white">MedusaVision non è riuscita ad avviarsi</h1>
           <p className="mt-2 break-words text-[13px] leading-relaxed text-mute">{bootError}</p>
           <button
             type="button"

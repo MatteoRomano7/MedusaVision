@@ -1,8 +1,8 @@
-# ROMMAT TV
+# MedusaVision
 
 Player IPTV per **Linux**, **macOS** e **Fire TV / Android TV** con interfaccia scura e dettagli oro: playlist **M3U**, portali **Xtream Codes**, guida **EPG** (XMLTV e Xtream), **preferiti**, cronologia, **ripresa della visione** e player video **integrato nella stessa finestra**, con **mini player PiP** sempre in primo piano sul desktop, **multistream fino a 4 canali** affiancati e controllo aggiornamenti dalle release GitHub.
 
-> Usa ROMMAT TV solo con abbonamenti e sorgenti che hai il diritto di riprodurre.
+> Usa MedusaVision solo con abbonamenti e sorgenti che hai il diritto di riprodurre.
 
 ## Avvio
 
@@ -17,7 +17,7 @@ Per il binario ottimizzato (senza bundle):
 
 ```bash
 npx tauri build --no-bundle
-./src-tauri/target/release/rommat-tv
+./src-tauri/target/release/MedusaVision
 ```
 
 Se la build release non è ancora presente, `./avvia.sh` avvia automaticamente la modalità sviluppo.
@@ -29,10 +29,10 @@ Requisiti: Node 20+, toolchain Rust, Xcode Command Line Tools e `mpv` da Homebre
 ```bash
 npm install
 npx tauri build --bundles app
-open "src-tauri/target/release/bundle/macos/ROMMAT TV.app"
+open "src-tauri/target/release/bundle/macos/MedusaVision.app"
 ```
 
-L'app pronta si copia in `/Applications` (oppure `~/Applications` se l'utente non è amministratore). Su macOS i dati si trovano in `~/Library/Application Support/com.rommat.tv/` e le password Xtream nel portachiavi di sistema (`rommat-tv`).
+L'app pronta si copia in `/Applications` (oppure `~/Applications` se l'utente non è amministratore). Su macOS i dati si trovano in `~/Library/Application Support/com.rommat.tv/` e le password Xtream nel portachiavi di sistema (`MedusaVision`).
 
 ## Primo avvio
 
@@ -40,12 +40,12 @@ L'app pronta si copia in `/Applications` (oppure `~/Applications` se l'utente no
 2. Premi **Aggiungi profilo** e scegli il tipo di sorgente:
    - **Xtream Codes**: host, porta, evento HTTPS, nome utente e password.
    - **Playlist M3U**: link diretto alla playlist e, se disponibile, link XMLTV per la guida EPG.
-3. Salva: ROMMAT TV sincronizza subito canali live, film e serie.
+3. Salva: MedusaVision sincronizza subito canali live, film e serie.
 4. I dati compaiono in **Home**, **Canali live**, **Film** e **Serie TV**. La guida EPG è nelle viste **Guida** e nel pannello laterale del player; la stella aggiunge elementi a **Preferiti**.
 
 ## Fire TV / Android TV
 
-Su Fire TV e dispositivi Android TV (Android 7 o successivo, API 24+) ROMMAT TV usa il player **Media3/MediaCodec** nativo e la navigazione con il **telecomando**:
+Su Fire TV e dispositivi Android TV (Android 7 o successivo, API 24+) MedusaVision usa il player **Media3/MediaCodec** nativo e la navigazione con il **telecomando**:
 
 - **Frecce**: spostano il fuoco evidenziato tra voci, card e controlli.
 - **OK / Seleziona**: apre la voce o il canale; nel player con i controlli nascosti fa comparire i comandi, con i controlli visibili attiva il controllo selezionato.
@@ -57,7 +57,7 @@ L'APK è **universale** (`arm64-v8a` + `armeabi-v7a`) e si installa anche sul Fi
 Per installare da computer con ADB:
 
 ```bash
-adb install -r ROMMAT-TV-v0.4.0-android-universal.apk
+adb install -r MedusaVision-v0.6.0-android-universal.apk
 ```
 
 ### Build Android
@@ -105,11 +105,11 @@ Nel player sono disponibili anche velocità di riproduzione, tracce audio e sott
 
 ## Release
 
-Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/rommat-tv/releases/latest) (versione corrente `v0.4.0`):
+Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/MedusaVision/releases/latest) (versione corrente `v0.4.0`):
 
-- **macOS Apple Silicon**: `ROMMAT-TV-v0.4.0-macOS-arm64.zip` contiene `ROMMAT TV.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
-- **Linux x86_64 (CachyOS/Arch)**: `ROMMAT-TV-v0.4.0-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./rommat-tv`.
-- **Fire TV / Android TV**: `ROMMAT-TV-v0.4.0-android-universal.apk` (universale `arm64-v8a` + `armeabi-v7a`, Android 7+). Firmato con chiave release; installazione tramite Downloader, File manager o `adb install -r`.
+- **macOS Apple Silicon**: `MedusaVision-v0.6.0-macOS-arm64.zip` contiene `MedusaVision.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
+- **Linux x86_64 (CachyOS/Arch)**: `MedusaVision-v0.6.0-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./MedusaVision`.
+- **Fire TV / Android TV**: `MedusaVision-v0.6.0-android-universal.apk` (universale `arm64-v8a` + `armeabi-v7a`, Android 7+). Firmato con chiave release; installazione tramite Downloader, File manager o `adb install -r`.
 
 ## Struttura
 

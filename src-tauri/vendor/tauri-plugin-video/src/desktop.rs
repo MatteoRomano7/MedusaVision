@@ -1260,7 +1260,7 @@ mod linux_mpv {
     }
 
     thread_local! {
-        // ROMMAT TV: one mpv surface per multiplex pane. Closed players are
+        // MedusaVision: one mpv surface per multiplex pane. Closed players are
         // parked (hidden, empty session key) and reused to avoid invalidating
         // WebKit's transparent layer on Wayland.
         static PLAYER: RefCell<Vec<MpvPlayer>> = const { RefCell::new(Vec::new()) };

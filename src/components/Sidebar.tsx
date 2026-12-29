@@ -84,7 +84,7 @@ export function Sidebar() {
     try {
       const res = await api.installUpdate();
       if (res === "installer") toast("success", "Conferma l'installazione nella schermata di Android.");
-      else if (res === "permission") toast("info", "Consenti a ROMMAT TV di installare app, poi riprova.");
+      else if (res === "permission") toast("info", "Consenti a MedusaVision di installare app, poi riprova.");
       if (res !== "restart") setInstalling(false);
     } catch (e) {
       setAppNote({ text: errText(e) });
@@ -265,7 +265,7 @@ export function Sidebar() {
           <Settings className="h-[17px] w-[17px]" /> Impostazioni
         </button>
         <div className="relative flex items-center justify-between px-3 pt-1 text-[10px] text-mute/45">
-          <span>ROMMAT TV {appVersion}</span>
+          <span>MedusaVision {appVersion}</span>
           <button
             type="button"
             onClick={() => void checkApp()}

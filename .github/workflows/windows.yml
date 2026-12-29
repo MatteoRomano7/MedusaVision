@@ -34,7 +34,7 @@ jobs:
         run: |
           set -e
           src=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
-          out="ROMMAT-TV-${TAG}-windows-x64-setup.exe"
+          out="MedusaVision-${TAG}-windows-x64-setup.exe"
           cp "$src" "$out"
           sha256sum "$out" > "$out.sha256"
           gh release upload "$TAG" "$out" "$out.sha256" --clobber

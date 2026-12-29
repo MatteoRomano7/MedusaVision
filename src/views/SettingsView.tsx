@@ -96,7 +96,7 @@ export function SettingsView() {
     try {
       const res = await api.installUpdate();
       if (res === "installer") toast("success", "Conferma l'installazione nella schermata di Android.");
-      else if (res === "permission") toast("info", "Consenti a ROMMAT TV di installare app, poi torna qui e riprova.");
+      else if (res === "permission") toast("info", "Consenti a MedusaVision di installare app, poi torna qui e riprova.");
       if (res !== "restart") setDownloadingUpdate(false);
     } catch (e) {
       setUpdateError(errText(e));
