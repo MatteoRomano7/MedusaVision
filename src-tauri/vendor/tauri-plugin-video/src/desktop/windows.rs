@@ -78,10 +78,10 @@ mod gstreamer {
                 Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
                 WindowsAndMessaging::{
                     CreateWindowExW, DestroyWindow, FindWindowExW, IsIconic, IsWindowVisible,
-                    SetWindowPos, ShowWindow, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE,
-                    WINDOW_STYLE, WM_ACTIVATE, WM_DPICHANGED, WM_NCDESTROY, WM_SHOWWINDOW, WM_SIZE,
-                    WM_WINDOWPOSCHANGED, WS_CLIPCHILDREN, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-                    WS_POPUP,
+                    SetWindowPos, ShowWindow, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOZORDER,
+                    SWP_SHOWWINDOW, SW_HIDE, WINDOW_STYLE, WM_ACTIVATE, WM_DPICHANGED,
+                    WM_NCDESTROY, WM_SHOWWINDOW, WM_SIZE, WM_WINDOWPOSCHANGED, WS_CLIPCHILDREN,
+                    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
                 },
             },
         },
@@ -394,6 +394,22 @@ mod gstreamer {
             )
         }
         .map_err(|error| Error::Pipeline(format!("failed to place video HWND: {error}")))?;
+        // La finestra di rendering di d3d11videosink vive su un altro thread e
+        // può restare alla vecchia dimensione (es. a schermo intero): la
+        // allineiamo esplicitamente, senza bloccare il thread UI.
+        if let Some(renderer) = renderer_surface(surface) {
+            unsafe {
+                let _ = SetWindowPos(
+                    renderer,
+                    None,
+                    0,
+                    0,
+                    width,
+                    height,
+                    SWP_NOACTIVATE | SWP_NOZORDER | SWP_ASYNCWINDOWPOS,
+                );
+            }
+        }
         Ok(())
     }
 

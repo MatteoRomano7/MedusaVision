@@ -434,9 +434,11 @@ export function PlayerView() {
   );
 
   const cycleFit = useCallback(() => {
-    const i = FITS.findIndex((f) => f.mode === fit);
-    void applyFit(FITS[(i + 1) % FITS.length].mode);
-  }, [applyFit, fit]);
+    // "Riempi" ritaglia il video: il motore GStreamer (Windows) non lo supporta.
+    const modes = FITS.filter((f) => f.mode !== "cover" || ctrl?.capabilities.videoFit);
+    const i = modes.findIndex((f) => f.mode === fit);
+    void applyFit(modes[(i + 1) % modes.length].mode);
+  }, [applyFit, ctrl, fit]);
 
   const chooseTrack = useCallback(
     async (kind: TrackKind, trackId?: string) => {
@@ -459,7 +461,9 @@ export function PlayerView() {
       await getCurrentWindow().setFullscreen(next);
       fsRef.current = next;
       setIsFs(next);
+      // Il passaggio a schermo intero su Windows può richiedere più di un frame.
       window.setTimeout(() => ctrl?.refreshLayout(), 180);
+      window.setTimeout(() => ctrl?.refreshLayout(), 600);
     } catch (e) {
       toast("error", errText(e));
     }
@@ -1108,7 +1112,7 @@ export function PlayerView() {
                       type="button"
                       onClick={cycleFit}
                       disabled={!ctrl}
-                      title="Formato video: adatta, riempi o estendi"
+                      title={ctrl?.capabilities.videoFit ? "Formato video: adatta, riempi o estendi" : "Formato video: adatta o estendi"}
                       className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/[.08] bg-white/[.05] px-3 text-[12px] font-semibold text-white/85 transition hover:bg-white/[.12] hover:text-white disabled:opacity-40"
                     >
                       <FitIcon className="h-4 w-4" />

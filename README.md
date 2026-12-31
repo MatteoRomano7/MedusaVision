@@ -116,10 +116,10 @@ Nel player sono disponibili anche velocità di riproduzione, tracce audio e sott
 
 ## Release
 
-Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/MedusaVision/releases/latest) (versione corrente `v0.6.4`):
+Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/MedusaVision/releases/latest) (versione corrente `v0.6.5`):
 
 - **macOS Apple Silicon**: `MedusaVision-v0.6.0-macOS-arm64.zip` contiene `MedusaVision.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
-- **Windows x64**: `MedusaVision-v0.6.4-windows-x64-setup.exe` installa `MedusaVision.exe` con il runtime GStreamer incluso.
+- **Windows x64**: `MedusaVision-v0.6.5-windows-x64-setup.exe` installa `MedusaVision.exe` con il runtime GStreamer incluso.
 - **Linux x86_64 (CachyOS/Arch)**: `MedusaVision-v0.6.0-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./MedusaVision`.
 - **Fire TV / Android TV**: `MedusaVision-v0.6.0-android-universal.apk` (universale `arm64-v8a` + `armeabi-v7a`, Android 7+). Firmato con chiave release; installazione tramite Downloader, File manager o `adb install -r`.
 
