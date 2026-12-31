@@ -1939,6 +1939,10 @@ pub fn run() {
         })
         .manage(PipState::default())
         .plugin(tauri_plugin_video::Builder::new().build())
+        .setup(|_| {
+            tauri_plugin_video::warm_up();
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             list_profiles,
             save_profile,

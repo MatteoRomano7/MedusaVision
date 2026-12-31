@@ -110,3 +110,10 @@ impl Builder {
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new().build()
 }
+
+/// Avvia in background l'inizializzazione del backend nativo, se necessario.
+/// Su Windows prepara il runtime GStreamer senza bloccare il thread UI.
+pub fn warm_up() {
+    #[cfg(all(desktop, windows))]
+    desktop::warm_up();
+}

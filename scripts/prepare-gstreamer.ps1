@@ -26,8 +26,17 @@ $destPlugins = Join-Path $PSScriptRoot "..\src-tauri\gstreamer\lib\gstreamer-1.0
 Remove-Item (Join-Path $PSScriptRoot "..\src-tauri\gstreamer") -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $destBin, $destPlugins | Out-Null
 
+$scanner = @(
+  (Join-Path $Root "libexec\gstreamer-1.0\gst-plugin-scanner.exe"),
+  (Join-Path $Root "bin\gst-plugin-scanner.exe"),
+  (Join-Path $Root "lib\gstreamer-1.0\gst-plugin-scanner.exe")
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $scanner) {
+  throw "gst-plugin-scanner.exe non trovato in $Root"
+}
+
 Copy-Item (Join-Path $binDir "*.dll") $destBin
-Get-ChildItem $binDir -Filter "*.exe" | Where-Object { $_.Name -eq "gst-plugin-scanner.exe" } | Copy-Item -Destination $destBin
+Copy-Item $scanner $destBin
 Copy-Item (Join-Path $pluginDir "*.dll") $destPlugins
 
 $dlls = (Get-ChildItem $destBin -Filter "*.dll" | Measure-Object Length -Sum).Sum

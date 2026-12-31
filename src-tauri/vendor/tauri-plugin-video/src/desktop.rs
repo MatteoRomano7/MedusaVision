@@ -36,6 +36,11 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
 #[cfg(target_os = "linux")]
 type MainJob<R> = Box<dyn FnOnce(&AppHandle<R>) + Send + 'static>;
 
+#[cfg(windows)]
+pub(crate) fn warm_up() {
+    windows::warm_up();
+}
+
 pub struct DesktopVideo<R: Runtime> {
     _app: AppHandle<R>,
     #[cfg(target_os = "linux")]
@@ -89,6 +94,9 @@ impl<R: Runtime> DesktopVideo<R> {
 
     #[cfg(windows)]
     pub fn open_native(&self, payload: NativeOpenRequest) -> crate::Result<NativePlaybackSnapshot> {
+        // GStreamer's first plugin scan can take seconds: keep it off the UI
+        // thread so the window keeps responding while the backend starts.
+        windows::prepare()?;
         self.run_on_windows_main(move |app| windows::open(app, payload))
     }
 

@@ -8,6 +8,22 @@ use crate::{
     Error, Result,
 };
 
+pub fn warm_up() {
+    #[cfg(feature = "gstreamer-runtime")]
+    gstreamer::start_background_init();
+}
+
+pub fn prepare() -> Result<()> {
+    #[cfg(feature = "gstreamer-runtime")]
+    {
+        gstreamer::initialize_gstreamer()
+    }
+    #[cfg(not(feature = "gstreamer-runtime"))]
+    {
+        Ok(())
+    }
+}
+
 pub fn open<R: Runtime>(
     app: &AppHandle<R>,
     payload: NativeOpenRequest,
@@ -132,7 +148,16 @@ mod gstreamer {
         })
     }
 
-    fn initialize_gstreamer() -> Result<()> {
+    pub(super) fn start_background_init() {
+        configure_bundled_plugins();
+        let _ = std::thread::Builder::new()
+            .name("gstreamer-init".into())
+            .spawn(|| {
+                let _ = initialize_gstreamer();
+            });
+    }
+
+    pub(super) fn initialize_gstreamer() -> Result<()> {
         configure_bundled_plugins();
         GST_INIT
             .get_or_init(|| gst::init().map_err(|error| error.to_string()))
@@ -141,26 +166,40 @@ mod gstreamer {
     }
 
     /// L'installer Windows copia i plugin GStreamer accanto all'eseguibile in
-    /// `lib/gstreamer-1.0`. Se la cartella esiste, usiamo quei plugin invece di
-    /// quelli di sistema, cosi' l'app funziona anche senza GStreamer installato.
+    /// `lib/gstreamer-1.0` e lo scanner in `gst-plugin-scanner.exe`. Se la
+    /// cartella esiste, usiamo il runtime incluso invece di quello di sistema.
     fn configure_bundled_plugins() {
-        let Ok(exe) = std::env::current_exe() else {
-            return;
-        };
-        let Some(dir) = exe.parent() else {
-            return;
-        };
-        let plugins = dir.join("lib").join("gstreamer-1.0");
-        if !plugins.is_dir() {
-            return;
-        }
-        std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", &plugins);
-        std::env::set_var("GST_PLUGIN_SYSTEM_PATH", &plugins);
-        let scanner = dir.join("gst-plugin-scanner.exe");
-        if scanner.is_file() {
-            std::env::set_var("GST_PLUGIN_SCANNER_1_0", &scanner);
-            std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
-        }
+        static CONFIGURED: OnceLock<()> = OnceLock::new();
+        CONFIGURED.get_or_init(|| {
+            let Ok(exe) = std::env::current_exe() else {
+                return;
+            };
+            let Some(dir) = exe.parent() else {
+                return;
+            };
+            let plugins = dir.join("lib").join("gstreamer-1.0");
+            if !plugins.is_dir() {
+                return;
+            }
+            std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", &plugins);
+            std::env::set_var("GST_PLUGIN_SYSTEM_PATH", &plugins);
+            let scanner = dir.join("gst-plugin-scanner.exe");
+            if scanner.is_file() {
+                std::env::set_var("GST_PLUGIN_SCANNER_1_0", &scanner);
+                std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
+            }
+            if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+                let app = exe
+                    .file_stem()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("MedusaVision");
+                let cache = std::path::PathBuf::from(local).join(app);
+                let _ = std::fs::create_dir_all(&cache);
+                let registry = cache.join("gstreamer-registry.bin");
+                std::env::set_var("GST_REGISTRY_1_0", &registry);
+                std::env::set_var("GST_REGISTRY", &registry);
+            }
+        });
     }
 
     fn ensure_surface<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
