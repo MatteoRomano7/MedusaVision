@@ -24,6 +24,26 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      - name: Installa GStreamer (runtime + devel)
+        shell: pwsh
+        run: |
+          $url = "https://gstreamer.freedesktop.org/data/pkg/windows/1.28.10/msvc/gstreamer-1.0-msvc-x86_64-1.28.10.exe"
+          $installer = "$env:RUNNER_TEMP\gstreamer-setup.exe"
+          curl.exe -L --fail --retry 3 -o $installer $url
+          $sumContent = (Invoke-WebRequest -UseBasicParsing "$url.sha256sum").Content
+          $sumText = if ($sumContent -is [byte[]]) { [Text.Encoding]::ASCII.GetString($sumContent) } else { [string]$sumContent }
+          $expected = ($sumText.Trim() -split '\s+')[0].ToLower()
+          $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { throw "Checksum GStreamer non valido: $actual != $expected" }
+          $root = "C:\gstreamer\1.0\msvc_x86_64"
+          Start-Process -FilePath $installer -Wait -ArgumentList @(
+            "/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES", "/TYPE=devel", "/DIR=$root"
+          )
+          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Prepara il runtime GStreamer da includere nell'installer
+        shell: pwsh
+        run: ./scripts/prepare-gstreamer.ps1
       - run: npm ci
       - run: npx tauri build --bundles nsis
       - name: Allega l'installer alla release

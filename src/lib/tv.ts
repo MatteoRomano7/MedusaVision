@@ -11,9 +11,11 @@ export function isTvDevice(): boolean {
   );
 }
 
-/** Backend video nativo: Media3 su Android, libmpv sul desktop. */
-export function preferredEngine(): "media3" | "mpv" {
-  return isAndroidDevice() ? "media3" : "mpv";
+/** Backend video nativo: Media3 su Android, GStreamer su Windows, libmpv altrove. */
+export function preferredEngine(): "media3" | "mpv" | "gstreamer" {
+  if (isAndroidDevice()) return "media3";
+  if (typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)) return "gstreamer";
+  return "mpv";
 }
 
 export function isMacDevice(): boolean {

@@ -6,6 +6,9 @@ src-tauri/target/
 # file generati da Tauri
 src-tauri/gen/schemas/
 
+# runtime GStreamer copiato da scripts/prepare-gstreamer.ps1
+src-tauri/gstreamer/
+
 # locale / sistema
 .DS_Store
 *.log

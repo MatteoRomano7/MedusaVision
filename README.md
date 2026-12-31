@@ -22,6 +22,17 @@ npx tauri build --no-bundle
 
 Se la build release non è ancora presente, `./avvia.sh` avvia automaticamente la modalità sviluppo.
 
+### Windows
+
+Requisiti: Node 20+, toolchain Rust MSVC e GStreamer MSVC x86_64 (installer ufficiale 1.28.x, tipo `devel`, che include runtime e file di sviluppo). Il player video su Windows usa il backend GStreamer del plugin Tauri; `scripts/prepare-gstreamer.ps1` copia DLL e plugin in `src-tauri/gstreamer/`, che l'installer NSIS include accanto a `MedusaVision.exe` (l'app quindi non richiede GStreamer installato sul PC di destinazione).
+
+```powershell
+# dopo aver installato GStreamer con tipo "devel" in C:\gstreamer\1.0\msvc_x86_64
+./scripts/prepare-gstreamer.ps1
+npm install
+npx tauri build --bundles nsis
+```
+
 ### macOS
 
 Requisiti: Node 20+, toolchain Rust, Xcode Command Line Tools e `mpv` da Homebrew (`brew install mpv pkg-config`). La build usa libmpv tramite il rendering software del plugin video, quindi non servono OpenGL né permessi di registrazione schermo.
@@ -105,9 +116,10 @@ Nel player sono disponibili anche velocità di riproduzione, tracce audio e sott
 
 ## Release
 
-Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/MedusaVision/releases/latest) (versione corrente `v0.4.0`):
+Le build precompilate sono pubblicate nelle [Release GitHub](https://github.com/MatteoRomano7/MedusaVision/releases/latest) (versione corrente `v0.6.2`):
 
 - **macOS Apple Silicon**: `MedusaVision-v0.6.0-macOS-arm64.zip` contiene `MedusaVision.app` (firmata ad hoc). Estrarre, spostare l'app in `/Applications`; se il sistema la blocca perché scaricata, usare “Apri” dal menu contestuale.
+- **Windows x64**: `MedusaVision-v0.6.2-windows-x64-setup.exe` installa `MedusaVision.exe` con il runtime GStreamer incluso.
 - **Linux x86_64 (CachyOS/Arch)**: `MedusaVision-v0.6.0-linux-x86_64.tar.gz` contiene il binario `rommat-tv` con il README. Richiede le librerie di sistema (WebKitGTK 4.1, GTK 3, libmpv) e un portachiavi attivo; avvio con `./MedusaVision`.
 - **Fire TV / Android TV**: `MedusaVision-v0.6.0-android-universal.apk` (universale `arm64-v8a` + `armeabi-v7a`, Android 7+). Firmato con chiave release; installazione tramite Downloader, File manager o `adb install -r`.
 

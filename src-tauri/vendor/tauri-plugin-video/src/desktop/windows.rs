@@ -133,10 +133,34 @@ mod gstreamer {
     }
 
     fn initialize_gstreamer() -> Result<()> {
+        configure_bundled_plugins();
         GST_INIT
             .get_or_init(|| gst::init().map_err(|error| error.to_string()))
             .clone()
             .map_err(Error::RuntimeUnavailable)
+    }
+
+    /// L'installer Windows copia i plugin GStreamer accanto all'eseguibile in
+    /// `lib/gstreamer-1.0`. Se la cartella esiste, usiamo quei plugin invece di
+    /// quelli di sistema, cosi' l'app funziona anche senza GStreamer installato.
+    fn configure_bundled_plugins() {
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
+        let Some(dir) = exe.parent() else {
+            return;
+        };
+        let plugins = dir.join("lib").join("gstreamer-1.0");
+        if !plugins.is_dir() {
+            return;
+        }
+        std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", &plugins);
+        std::env::set_var("GST_PLUGIN_SYSTEM_PATH", &plugins);
+        let scanner = dir.join("gst-plugin-scanner.exe");
+        if scanner.is_file() {
+            std::env::set_var("GST_PLUGIN_SCANNER_1_0", &scanner);
+            std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
+        }
     }
 
     fn ensure_surface<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
