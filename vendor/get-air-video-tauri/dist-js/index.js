@@ -30,7 +30,22 @@ function sameNativeSurfacePosition(left, right, android) {
     return Math.abs(leftX - rightX) < 0.5
         && Math.abs(leftY - rightY) < 0.5
         && Math.abs(left.width - right.width) < 0.5
-        && Math.abs(left.height - right.height) < 0.5;
+        && Math.abs(left.height - right.height) < 0.5
+        && sameOptionalRect(left.surfaceAperture, right.surfaceAperture)
+        && (left.surfaceOverlays?.length ?? 0) === (right.surfaceOverlays?.length ?? 0)
+        && (left.surfaceOverlays ?? []).every((rect, index) => (
+            sameOptionalRect(rect, right.surfaceOverlays?.[index])
+        ));
+}
+function sameOptionalRect(left, right) {
+    if (!left || !right)
+        return left === right;
+    return Math.abs(left.left - right.left) < 0.5
+        && Math.abs(left.top - right.top) < 0.5
+        && Math.abs(left.width - right.width) < 0.5
+        && Math.abs(left.height - right.height) < 0.5
+        && Math.abs((left.radiusX ?? 0) - (right.radiusX ?? 0)) < 0.5
+        && Math.abs((left.radiusY ?? 0) - (right.radiusY ?? 0)) < 0.5;
 }
 function clamp$1(value, minimum, maximum) {
     return Math.min(maximum, Math.max(minimum, value));
@@ -87,6 +102,7 @@ class NativeSurfaceCompositor {
                 radii,
                 ancestors: [],
                 occluders: [],
+                overlays: [],
             };
         const ancestors = state.drilled.map(({ element }) => ({
             element,
@@ -96,6 +112,7 @@ class NativeSurfaceCompositor {
             element,
             rect: rectFrom(element.getBoundingClientRect()),
         }));
+        const overlays = Array.from(document.querySelectorAll(`[${VIDEO_CONTROLS_ATTRIBUTE}]`), (element) => rectFrom(element.getBoundingClientRect())).filter(({ width, height }) => width > 0 && height > 0);
         for (let index = 0; index < ancestors.length; index += 1) {
             const ancestor = state.drilled[index];
             const clip = ancestorClip(ancestors[index].rect, ancestor);
@@ -112,6 +129,7 @@ class NativeSurfaceCompositor {
             radii,
             ancestors,
             occluders,
+            overlays,
         };
     }
     commit(frame) {
@@ -1535,27 +1553,40 @@ class NativeSurfaceVideoController extends EventTarget {
         // coordinates, which match getBoundingClientRect directly.
         const android = /Android/i.test(navigator.userAgent);
         const scale = android ? (window.devicePixelRatio || 1) : 1;
-        const layout = {
+        const surface = {
             ...snapNativeSurfaceLayout(rect, android, scale),
             scrollX: android ? Math.round(window.scrollX * scale) : 0,
             scrollY: android ? Math.round(window.scrollY * scale) : 0,
         };
-        return {
-            layout,
-            frame: this.#compositor?.measure(layout, scale) ?? {
-                bounds: { left: 0, top: 0, right: 0, bottom: 0 },
-                width: 0,
-                height: 0,
-                radii: [
-                    { x: 0, y: 0 },
-                    { x: 0, y: 0 },
-                    { x: 0, y: 0 },
-                    { x: 0, y: 0 },
-                ],
-                ancestors: [],
-                occluders: [],
-            },
+        const frame = this.#compositor?.measure(surface, scale) ?? {
+            bounds: { left: 0, top: 0, right: 0, bottom: 0 },
+            width: 0,
+            height: 0,
+            radii: [
+                { x: 0, y: 0 },
+                { x: 0, y: 0 },
+                { x: 0, y: 0 },
+                { x: 0, y: 0 },
+            ],
+            ancestors: [],
+            occluders: [],
+            overlays: [],
         };
+        const layout = {
+            ...surface,
+            ...(nativePlatform() === 'windows' ? {
+                surfaceAperture: {
+                    left: frame.bounds.left,
+                    top: frame.bounds.top,
+                    width: Math.max(0, frame.bounds.right - frame.bounds.left),
+                    height: Math.max(0, frame.bounds.bottom - frame.bounds.top),
+                    radiusX: Math.max(...frame.radii.map(({ x }) => x)),
+                    radiusY: Math.max(...frame.radii.map(({ y }) => y)),
+                },
+                surfaceOverlays: frame.overlays,
+            } : undefined),
+        };
+        return { layout, frame };
     }
     #claimCssSurface() {
         if (this.#options.surfaceMode === 'transparent-canvas')

@@ -1,6 +1,22 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "mainBinaryName": "MedusaVision",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "MedusaVision",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1080,
+        "minHeight": 700,
+        "center": true,
+        "decorations": true,
+        "transparent": true,
+        "dragDropEnabled": false
+      }
+    ]
+  },
   "bundle": {
     "resources": {
       "gstreamer/bin/*": "",

@@ -8,22 +8,6 @@ use crate::{
     Error, Result,
 };
 
-pub fn warm_up() {
-    #[cfg(feature = "gstreamer-runtime")]
-    gstreamer::start_background_init();
-}
-
-pub fn prepare() -> Result<()> {
-    #[cfg(feature = "gstreamer-runtime")]
-    {
-        gstreamer::initialize_gstreamer()
-    }
-    #[cfg(not(feature = "gstreamer-runtime"))]
-    {
-        Ok(())
-    }
-}
-
 pub fn open<R: Runtime>(
     app: &AppHandle<R>,
     payload: NativeOpenRequest,
@@ -55,6 +39,22 @@ pub fn close(payload: NativeSessionRequest) -> Result<()> {
     gstreamer::close(payload)
 }
 
+pub fn warm_up() {
+    #[cfg(feature = "gstreamer-runtime")]
+    gstreamer::start_background_init();
+}
+
+pub fn prepare() -> Result<()> {
+    #[cfg(feature = "gstreamer-runtime")]
+    {
+        gstreamer::initialize_gstreamer()
+    }
+    #[cfg(not(feature = "gstreamer-runtime"))]
+    {
+        Ok(())
+    }
+}
+
 #[cfg(feature = "gstreamer-runtime")]
 mod gstreamer {
     use std::{
@@ -65,15 +65,23 @@ mod gstreamer {
     };
 
     use ::windows::{
-        core::w,
+        core::{w, PCWSTR},
         Win32::{
-            Foundation::HWND,
+            Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+            Graphics::Gdi::{
+                ClientToScreen, CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject,
+                SetWindowRgn, HGDIOBJ, HRGN, RGN_DIFF, RGN_ERROR,
+            },
+            System::SystemServices::SS_BLACKRECT,
             UI::{
                 HiDpi::GetDpiForWindow,
+                Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
                 WindowsAndMessaging::{
-                    CreateWindowExW, SetWindowPos, ShowWindow, HWND_BOTTOM, SWP_NOACTIVATE,
-                    SWP_NOOWNERZORDER, SWP_SHOWWINDOW, SW_HIDE, WINDOW_EX_STYLE, WS_CHILD,
-                    WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+                    CreateWindowExW, DestroyWindow, FindWindowExW, IsIconic, IsWindowVisible,
+                    SetWindowPos, ShowWindow, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE,
+                    WINDOW_STYLE, WM_ACTIVATE, WM_DPICHANGED, WM_NCDESTROY, WM_SHOWWINDOW, WM_SIZE,
+                    WM_WINDOWPOSCHANGED, WS_CLIPCHILDREN, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+                    WS_POPUP,
                 },
             },
         },
@@ -90,22 +98,32 @@ mod gstreamer {
     use crate::{
         models::{
             NativeControlRequest, NativeLayoutRequest, NativeOpenRequest, NativePlaybackSnapshot,
-            NativeSessionRequest, NativeTrackInfo, TrackKind,
+            NativeRect, NativeSessionRequest, NativeTrackInfo, TrackKind,
         },
         Error, Result,
     };
 
     static GST_INIT: OnceLock<std::result::Result<(), String>> = OnceLock::new();
+    const PARENT_WINDOW_SUBCLASS_ID: usize = 0x4156_5041;
 
     thread_local! {
         static PLAYER: RefCell<Option<NativePlayer>> = const { RefCell::new(None) };
         static SURFACE: RefCell<Option<NativeSurface>> = const { RefCell::new(None) };
+        static SURFACE_PLACEMENT: RefCell<Option<SurfacePlacement>> = const { RefCell::new(None) };
     }
 
     #[derive(Clone, Copy)]
     struct NativeSurface {
         parent: HWND,
         child: HWND,
+    }
+
+    #[derive(Clone, Copy)]
+    struct SurfacePlacement {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
     }
 
     struct NativePlayer {
@@ -120,6 +138,8 @@ mod gstreamer {
         desired_playing: bool,
         error: Option<String>,
         last_rendered: u64,
+        region_frame_baseline: u64,
+        region_applied_after_first_frame: bool,
         last_sample_at: Instant,
         measured_fps: f64,
         tracks: Vec<NativeTrackInfo>,
@@ -132,7 +152,14 @@ mod gstreamer {
     ) -> Result<NativePlaybackSnapshot> {
         initialize_gstreamer()?;
         ensure_surface(app)?;
-        place_surface(payload.x, payload.y, payload.width, payload.height)?;
+        place_surface(
+            payload.x,
+            payload.y,
+            payload.width,
+            payload.height,
+            payload.surface_aperture.as_ref(),
+            &payload.surface_overlays,
+        )?;
 
         PLAYER.with(|slot| {
             let mut slot = slot.borrow_mut();
@@ -211,33 +238,88 @@ mod gstreamer {
                 app.webview_windows().into_values().next().ok_or_else(|| {
                     Error::Pipeline("no Tauri webview window is available".into())
                 })?;
+            let parent = window
+                .hwnd()
+                .map_err(|error| Error::Pipeline(error.to_string()))?;
             window
                 .as_ref()
                 .set_background_color(Some(tauri::webview::Color(0, 0, 0, 0)))
                 .map_err(|error| Error::Pipeline(error.to_string()))?;
-            let parent = window
-                .hwnd()
-                .map_err(|error| Error::Pipeline(error.to_string()))?;
             let child = unsafe {
                 CreateWindowExW(
-                    WINDOW_EX_STYLE::default(),
+                    WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                     w!("STATIC"),
                     w!(""),
-                    WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+                    WS_POPUP | WS_CLIPCHILDREN | WINDOW_STYLE(SS_BLACKRECT.0),
                     0,
                     0,
                     1,
                     1,
-                    Some(parent),
+                    None,
                     None,
                     None,
                     None,
                 )
             }
             .map_err(|error| Error::Pipeline(format!("failed to create video HWND: {error}")))?;
+            if !unsafe {
+                SetWindowSubclass(
+                    parent,
+                    Some(parent_window_subclass_proc),
+                    PARENT_WINDOW_SUBCLASS_ID,
+                    0,
+                )
+            }
+            .as_bool()
+            {
+                unsafe {
+                    let _ = DestroyWindow(child);
+                }
+                return Err(Error::Pipeline(format!(
+                    "failed to synchronize the video window with Tauri: {}",
+                    ::windows::core::Error::from_win32()
+                )));
+            }
             *slot.borrow_mut() = Some(NativeSurface { parent, child });
             Ok(())
         })
+    }
+
+    unsafe extern "system" fn parent_window_subclass_proc(
+        hwnd: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _: usize,
+        _: usize,
+    ) -> LRESULT {
+        if message == WM_NCDESTROY {
+            SURFACE.with(|slot| {
+                if let Some(surface) = slot.borrow_mut().take() {
+                    unsafe {
+                        let _ = DestroyWindow(surface.child);
+                    }
+                }
+            });
+            SURFACE_PLACEMENT.with(|slot| *slot.borrow_mut() = None);
+            unsafe {
+                let _ = RemoveWindowSubclass(
+                    hwnd,
+                    Some(parent_window_subclass_proc),
+                    PARENT_WINDOW_SUBCLASS_ID,
+                );
+                return DefSubclassProc(hwnd, message, wparam, lparam);
+            }
+        }
+
+        let result = unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
+        if matches!(
+            message,
+            WM_WINDOWPOSCHANGED | WM_DPICHANGED | WM_SHOWWINDOW | WM_SIZE | WM_ACTIVATE
+        ) {
+            let _ = sync_surface_window();
+        }
+        result
     }
 
     fn surface() -> Result<NativeSurface> {
@@ -249,7 +331,78 @@ mod gstreamer {
         })
     }
 
-    fn place_surface(x: f64, y: f64, width: f64, height: f64) -> Result<()> {
+    fn place_surface(
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        aperture: Option<&NativeRect>,
+        overlays: &[NativeRect],
+    ) -> Result<()> {
+        SURFACE_PLACEMENT.with(|slot| {
+            *slot.borrow_mut() = Some(SurfacePlacement {
+                x,
+                y,
+                width,
+                height,
+            });
+        });
+        let _ = (aperture, overlays);
+        sync_surface_window()
+    }
+
+    fn sync_surface_window() -> Result<()> {
+        let surface = surface()?;
+        let Some(placement) = SURFACE_PLACEMENT.with(|slot| *slot.borrow()) else {
+            return Ok(());
+        };
+        if unsafe { IsIconic(surface.parent) }.as_bool()
+            || !unsafe { IsWindowVisible(surface.parent) }.as_bool()
+        {
+            unsafe {
+                let _ = ShowWindow(surface.child, SW_HIDE);
+            }
+            return Ok(());
+        }
+        let scale = f64::from(unsafe { GetDpiForWindow(surface.parent) }) / 96.0;
+        let scale = if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
+        let x = (placement.x * scale).round() as i32;
+        let y = (placement.y * scale).round() as i32;
+        let width = (placement.width.max(1.0) * scale).round() as i32;
+        let height = (placement.height.max(1.0) * scale).round() as i32;
+        let mut origin = POINT { x, y };
+        unsafe { ClientToScreen(surface.parent, &mut origin) }
+            .ok()
+            .map_err(|error| {
+                Error::Pipeline(format!(
+                    "failed to map video coordinates to the desktop: {error}"
+                ))
+            })?;
+        unsafe {
+            SetWindowPos(
+                surface.child,
+                Some(surface.parent),
+                origin.x,
+                origin.y,
+                width,
+                height,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )
+        }
+        .map_err(|error| Error::Pipeline(format!("failed to place video HWND: {error}")))?;
+        Ok(())
+    }
+
+    fn refresh_surface_region(
+        x: f64,
+        y: f64,
+        aperture: Option<&NativeRect>,
+        overlays: &[NativeRect],
+    ) -> Result<()> {
         let surface = surface()?;
         let scale = f64::from(unsafe { GetDpiForWindow(surface.parent) }) / 96.0;
         let scale = if scale.is_finite() && scale > 0.0 {
@@ -257,28 +410,110 @@ mod gstreamer {
         } else {
             1.0
         };
-        let x = (x * scale).round() as i32;
-        let y = (y * scale).round() as i32;
-        let width = (width.max(1.0) * scale).round() as i32;
-        let height = (height.max(1.0) * scale).round() as i32;
-        unsafe {
-            SetWindowPos(
-                surface.child,
-                Some(HWND_BOTTOM),
-                x,
-                y,
-                width,
-                height,
-                SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW,
-            )
+        apply_surface_regions(
+            surface,
+            scale,
+            (x * scale).round() as i32,
+            (y * scale).round() as i32,
+            aperture,
+            overlays,
+        )
+    }
+
+    fn apply_surface_regions(
+        surface: NativeSurface,
+        scale: f64,
+        surface_x: i32,
+        surface_y: i32,
+        aperture: Option<&NativeRect>,
+        _: &[NativeRect],
+    ) -> Result<()> {
+        apply_window_region(surface.child, scale, surface_x, surface_y, aperture, &[])?;
+        if let Some(renderer) = renderer_surface(surface) {
+            apply_window_region(renderer, scale, surface_x, surface_y, aperture, &[])?;
         }
-        .map_err(|error| Error::Pipeline(format!("failed to place video HWND: {error}")))
+        Ok(())
+    }
+
+    fn renderer_surface(surface: NativeSurface) -> Option<HWND> {
+        unsafe { FindWindowExW(Some(surface.child), None, w!("GSTD3D11"), PCWSTR::null()) }.ok()
+    }
+
+    fn apply_window_region(
+        window: HWND,
+        scale: f64,
+        surface_x: i32,
+        surface_y: i32,
+        aperture: Option<&NativeRect>,
+        overlays: &[NativeRect],
+    ) -> Result<()> {
+        let Some(aperture) = aperture else {
+            unsafe {
+                SetWindowRgn(window, None, true);
+            }
+            return Ok(());
+        };
+        let surface_region = rect_region(aperture, scale, surface_x, surface_y);
+        if surface_region.0.is_null() {
+            return Err(Error::Pipeline(
+                "failed to allocate the native video window region".into(),
+            ));
+        }
+        for overlay in overlays {
+            let overlay_region = rect_region(overlay, scale, surface_x, surface_y);
+            let combined = unsafe {
+                CombineRgn(
+                    Some(surface_region),
+                    Some(surface_region),
+                    Some(overlay_region),
+                    RGN_DIFF,
+                )
+            };
+            unsafe {
+                let _ = DeleteObject(HGDIOBJ(overlay_region.0));
+            }
+            if combined == RGN_ERROR {
+                unsafe {
+                    let _ = DeleteObject(HGDIOBJ(surface_region.0));
+                }
+                return Err(Error::Pipeline(
+                    "failed to cut an HTML overlay from the native video surface".into(),
+                ));
+            }
+        }
+        if unsafe { SetWindowRgn(window, Some(surface_region), true) } == 0 {
+            unsafe {
+                let _ = DeleteObject(HGDIOBJ(surface_region.0));
+            }
+            return Err(Error::Pipeline(
+                "failed to apply the native video window region".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn rect_region(rect: &NativeRect, scale: f64, surface_x: i32, surface_y: i32) -> HRGN {
+        let left = (rect.left * scale).round() as i32 - surface_x;
+        let top = (rect.top * scale).round() as i32 - surface_y;
+        let right = ((rect.left + rect.width) * scale).round() as i32 - surface_x;
+        let bottom = ((rect.top + rect.height) * scale).round() as i32 - surface_y;
+        let radius_x = (rect.radius_x.max(0.0) * scale * 2.0).round() as i32;
+        let radius_y = (rect.radius_y.max(0.0) * scale * 2.0).round() as i32;
+        if radius_x > 0 && radius_y > 0 {
+            unsafe { CreateRoundRectRgn(left, top, right + 1, bottom + 1, radius_x, radius_y) }
+        } else {
+            unsafe { CreateRectRgn(left, top, right, bottom) }
+        }
     }
 
     fn hide_surface() {
         if let Ok(surface) = surface() {
             unsafe {
                 let _ = ShowWindow(surface.child, SW_HIDE);
+                SetWindowRgn(surface.child, None, true);
+                if let Some(renderer) = renderer_surface(surface) {
+                    SetWindowRgn(renderer, None, true);
+                }
             }
         }
     }
@@ -384,6 +619,8 @@ mod gstreamer {
             desired_playing: payload.autoplay,
             error: None,
             last_rendered: 0,
+            region_frame_baseline: 0,
+            region_applied_after_first_frame: false,
             last_sample_at: Instant::now(),
             measured_fps: 0.0,
             tracks: vec![],
@@ -441,7 +678,14 @@ mod gstreamer {
             },
         );
         player.video_sink.set_property("force-aspect-ratio", true);
-        place_surface(payload.x, payload.y, payload.width, payload.height)?;
+        place_surface(
+            payload.x,
+            payload.y,
+            payload.width,
+            payload.height,
+            payload.surface_aperture.as_ref(),
+            &payload.surface_overlays,
+        )?;
         unsafe {
             player
                 .overlay
@@ -454,6 +698,8 @@ mod gstreamer {
         player.desired_playing = payload.autoplay;
         player.error = None;
         player.last_rendered = rendered_frames(&player.video_sink);
+        player.region_frame_baseline = player.last_rendered;
+        player.region_applied_after_first_frame = false;
         player.last_sample_at = Instant::now();
         player.measured_fps = 0.0;
         player.tracks.clear();
@@ -468,6 +714,13 @@ mod gstreamer {
             .pipeline
             .set_state(state)
             .map_err(|error| Error::Pipeline(error.to_string()))?;
+        player.overlay.expose();
+        refresh_surface_region(
+            payload.x,
+            payload.y,
+            payload.surface_aperture.as_ref(),
+            &payload.surface_overlays,
+        )?;
         player.session_key.clone_from(&payload.session_key);
         Ok(())
     }
@@ -489,6 +742,8 @@ mod gstreamer {
             match payload.action.as_str() {
                 "play" => {
                     player.desired_playing = true;
+                    player.region_frame_baseline = rendered_frames(&player.video_sink);
+                    player.region_applied_after_first_frame = false;
                     player
                         .pipeline
                         .set_state(gst::State::Playing)
@@ -530,13 +785,33 @@ mod gstreamer {
 
     pub fn layout(payload: NativeLayoutRequest) -> Result<()> {
         PLAYER.with(|slot| {
-            let slot = slot.borrow();
+            let mut slot = slot.borrow_mut();
             let player = slot
-                .as_ref()
+                .as_mut()
                 .ok_or_else(|| Error::InvalidRequest("native player is not open".into()))?;
             ensure_session(&player.session_key, &payload.session_key)?;
-            place_surface(payload.x, payload.y, payload.width, payload.height)?;
+            place_surface(
+                payload.x,
+                payload.y,
+                payload.width,
+                payload.height,
+                payload.surface_aperture.as_ref(),
+                &payload.surface_overlays,
+            )?;
             player.overlay.expose();
+            refresh_surface_region(
+                payload.x,
+                payload.y,
+                payload.surface_aperture.as_ref(),
+                &payload.surface_overlays,
+            )?;
+            let mut source = player.source.write();
+            source.x = payload.x;
+            source.y = payload.y;
+            source.width = payload.width;
+            source.height = payload.height;
+            source.surface_aperture = payload.surface_aperture;
+            source.surface_overlays = payload.surface_overlays;
             Ok(())
         })
     }
@@ -608,6 +883,16 @@ mod gstreamer {
         let structure = player.video_sink.property::<gst::Structure>("stats");
         let rendered = structure.get::<u64>("rendered").unwrap_or(0);
         let dropped = structure.get::<u64>("dropped").unwrap_or(0);
+        if !player.region_applied_after_first_frame && rendered > player.region_frame_baseline {
+            let source = player.source.read().clone();
+            refresh_surface_region(
+                source.x,
+                source.y,
+                source.surface_aperture.as_ref(),
+                &source.surface_overlays,
+            )?;
+            player.region_applied_after_first_frame = true;
+        }
         let now = Instant::now();
         let elapsed = now.duration_since(player.last_sample_at).as_secs_f64();
         if elapsed >= 0.5 {

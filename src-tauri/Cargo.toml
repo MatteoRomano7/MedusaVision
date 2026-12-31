@@ -1,6 +1,6 @@
 [package]
 name = "rommat-tv"
-version = "0.6.3"
+version = "0.6.4"
 description = "MedusaVision: IPTV player con M3U, Xtream Codes, EPG e player integrato"
 authors = ["memphis"]
 edition = "2021"
